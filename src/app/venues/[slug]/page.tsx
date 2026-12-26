@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { getAvailability, type Slot } from "@/lib/availability";
+import { colomboTime } from "@/lib/colombo";
 import { getClaims, getVenue, type Venue } from "@/lib/sample-data";
 import {
   formatClock,
@@ -79,7 +80,11 @@ async function VenueProfile({ params, searchParams }: Props) {
             })}
           </>
         ) : (
-          <p className="mt-1 text-muted">Closed on this day. Pick another date above.</p>
+          <p className="mt-1 text-muted">
+            {tables.length === 0
+              ? "No tables are taking bookings right now."
+              : "Closed on this day. Pick another date above."}
+          </p>
         )}
 
         <WeeklyHours openingHours={venue.openingHours} />
@@ -118,8 +123,8 @@ function DatePicker({ slug, dates, selected }: { slug: string; dates: string[]; 
 type TableSlotsProps = { table: Venue["tables"][number]; date: string; slots: Slot[] };
 
 function TableSlots({ table, date, slots }: TableSlotsProps) {
-  const midnight = Date.parse(`${date}T24:00+05:30`);
-  const evening = slots.filter((slot) => slot.startsAt.getTime() < midnight);
+  const midnight = colomboTime(date, "24:00");
+  const beforeMidnight = slots.filter((slot) => slot.startsAt.getTime() < midnight);
   const afterMidnight = slots.filter((slot) => slot.startsAt.getTime() >= midnight);
   const freeCount = slots.filter((slot) => slot.isFree).length;
 
@@ -135,7 +140,7 @@ function TableSlots({ table, date, slots }: TableSlotsProps) {
         </p>
       </div>
       <div>
-        <SlotList slots={evening} />
+        <SlotList slots={beforeMidnight} />
         {afterMidnight.length > 0 && (
           <>
             <p className="mt-4 mb-2 text-sm text-muted">After midnight</p>

@@ -1,4 +1,6 @@
-// Which Slots a Player can request. The rules are in docs/data-model.md.
+// Which Slots are free. The rules are in docs/data-model.md. Minimum Booking Length is
+// not applied here, because it depends on the run of Slots a Player picks.
+import { colomboDate, colomboTime } from "./colombo";
 
 export type OpeningHours = {
   /** 0 = Sunday. */
@@ -42,11 +44,6 @@ const DAY = 24 * 60 * MINUTE;
 const SLOT = 30 * MINUTE;
 const MIN_NOTICE = 30 * MINUTE;
 const MAX_DAYS_AHEAD = 14;
-
-// Colombo is UTC+5:30 all year.
-const colomboTime = (date: string, time: string) => Date.parse(`${date}T${time}+05:30`);
-const colomboDate = (instant: number) =>
-  new Date(instant + 330 * MINUTE).toISOString().slice(0, 10);
 
 function slotStarts(openingHours: OpeningHours[], date: string): number[] {
   const weekday = new Date(date).getUTCDay();

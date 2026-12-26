@@ -1,3 +1,5 @@
+import { colomboTime } from "@/lib/colombo";
+
 const time = new Intl.DateTimeFormat("en-US", {
   timeZone: "Asia/Colombo",
   hour: "numeric",
@@ -8,8 +10,9 @@ const time = new Intl.DateTimeFormat("en-US", {
 export const formatTime = (instant: Date) =>
   time.format(instant).replace(/\s/g, " ").toLowerCase();
 
-/** "14:30" to "2:30 pm". The date must be after 2006, when Sri Lanka went back to UTC+5:30. */
-export const formatClock = (clock: string) => formatTime(new Date(`2026-01-01T${clock}+05:30`));
+/** "14:30" to "2:30 pm". Any date after 2006 works; before that Colombo's offset differed. */
+export const formatClock = (clock: string) =>
+  formatTime(new Date(colomboTime("2026-01-01", clock)));
 
 const datePart = (options: Intl.DateTimeFormatOptions) => {
   const format = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...options });

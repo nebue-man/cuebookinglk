@@ -1,5 +1,6 @@
 // Made-up Venue and claims, standing in until the app reads from Supabase.
 import type { Claim, OpeningHours } from "./availability";
+import { colomboDate, colomboTime } from "./colombo";
 
 export type Venue = {
   slug: string;
@@ -46,8 +47,7 @@ export function getVenue(slug: string): Venue | null {
 export function getClaims(now: Date): Claim[] {
   const HOUR = 3_600_000;
   const DAY = 24 * HOUR;
-  const COLOMBO = 5.5 * HOUR;
-  const today = Math.floor((now.getTime() + COLOMBO) / DAY) * DAY - COLOMBO;
+  const today = colomboTime(colomboDate(now.getTime()), "00:00");
 
   const claims: Claim[] = [];
   for (let day = -1; day <= 14; day++) {
@@ -56,17 +56,20 @@ export function getClaims(now: Date): Claim[] {
       status: Claim["status"],
       from: number,
       to: number,
-      expiresAt: Date | null = null,
     ): Claim => ({
       tableId,
       status,
       startsAt: new Date(today + day * DAY + from * HOUR),
       endsAt: new Date(today + day * DAY + to * HOUR),
-      expiresAt,
+      // A Hold never outlasts the start of its booking.
+      expiresAt:
+        status === "blocked"
+          ? null
+          : new Date(Math.min(now.getTime() + 0.25 * HOUR, today + day * DAY + from * HOUR)),
     });
     claims.push(
       claim("table-1", "confirmed", 18, 20),
-      claim("table-1", "pending", 21, 22, new Date(now.getTime() + 0.25 * HOUR)),
+      claim("table-1", "pending", 21, 22),
       claim("table-2", "confirmed", 16.5, 18),
       claim("table-2", "confirmed", 24, 25),
       claim("table-3", "blocked", 14, 16),

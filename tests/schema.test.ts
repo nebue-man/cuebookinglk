@@ -100,6 +100,32 @@ describe("shape of a request", () => {
     await expect(request(at(10), at(11), { whatsapp: "null" })).rejects.toThrow(/request_or_block/);
   });
 
+  test("an empty time range is refused", async () => {
+    await expect(request(at(10), at(10))).rejects.toThrow(/during_shape/);
+  });
+
+  test("a request without a Hold expiry is refused", async () => {
+    await expect(request(at(10), at(11), { expiresAt: "null" })).rejects.toThrow(/request_or_block/);
+  });
+
+  test("a request without a Player's name is refused", async () => {
+    const id = await request(at(10), at(11));
+    await expect(update(id, "player_name = null")).rejects.toThrow(/request_or_block/);
+  });
+
+  test("a Blocked Slot can't carry a Player's details", async () => {
+    await block(at(10), at(11));
+    await expect(db.exec("update table_claims set player_name = 'Player'")).rejects.toThrow(
+      /request_or_block/,
+    );
+  });
+
+  test("a Booking Number in local format is refused", async () => {
+    await expect(db.exec("update venues set booking_number = '0771234567'")).rejects.toThrow(
+      /booking_number_check/,
+    );
+  });
+
   test("a WhatsApp number in local format is refused", async () => {
     await expect(request(at(10), at(11), { whatsapp: "'0770000000'" })).rejects.toThrow(
       /player_whatsapp_check/,
