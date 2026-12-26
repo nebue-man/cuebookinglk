@@ -3,18 +3,18 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { getAvailability, type Slot } from "@/lib/availability";
-import { colomboTime } from "@/lib/colombo";
-import { getClaims, getVenue, type Venue } from "@/lib/sample-data";
+import { getAvailability } from "@/lib/availability";
 import {
   formatClock,
   formatDay,
   formatFullDate,
-  formatRupees,
   formatSlotCount,
-  formatTime,
   formatWeekday,
-} from "./format";
+} from "@/lib/format";
+import { getClaims, getVenue } from "@/lib/sample-data";
+import type { Venue } from "@/lib/venue";
+import { requestBooking } from "./actions";
+import { BookingPicker } from "./booking-picker";
 
 type Props = PageProps<"/venues/[slug]">;
 
@@ -59,7 +59,7 @@ async function VenueProfile({ params, searchParams }: Props) {
         </div>
         <p className="bg-baize-deep">
           <span className="mx-auto block max-w-5xl px-5 py-2.5 text-sm">
-            This is a sample venue. You can’t send a booking request yet.
+            This is a sample venue. You can try a booking request, but nothing is saved.
           </span>
         </p>
       </header>
@@ -71,13 +71,19 @@ async function VenueProfile({ params, searchParams }: Props) {
         {isOpen ? (
           <>
             <p className="mt-1 text-muted">
-              Each time is a 30-minute slot. The shortest booking is{" "}
+              Tap a free time to start, then a later one to stay longer. The shortest booking is{" "}
               {formatSlotCount(venue.minBookingSlots)}. Crossed-out times are unavailable.
             </p>
-            {venue.tables.map((table) => {
-              const slots = tables.find((t) => t.tableId === table.id)?.slots;
-              return slots && <TableSlots key={table.id} table={table} date={date} slots={slots} />;
-            })}
+            <BookingPicker
+              key={date}
+              date={date}
+              minBookingSlots={venue.minBookingSlots}
+              tables={venue.tables.flatMap((table) => {
+                const slots = tables.find((t) => t.tableId === table.id)?.slots;
+                return slots ? [{ ...table, slots }] : [];
+              })}
+              requestBooking={requestBooking.bind(null, venue.slug)}
+            />
           </>
         ) : (
           <p className="mt-1 text-muted">
@@ -117,62 +123,6 @@ function DatePicker({ slug, dates, selected }: { slug: string; dates: string[]; 
         })}
       </ul>
     </nav>
-  );
-}
-
-type TableSlotsProps = { table: Venue["tables"][number]; date: string; slots: Slot[] };
-
-function TableSlots({ table, date, slots }: TableSlotsProps) {
-  const midnight = colomboTime(date, "24:00");
-  const beforeMidnight = slots.filter((slot) => slot.startsAt.getTime() < midnight);
-  const afterMidnight = slots.filter((slot) => slot.startsAt.getTime() >= midnight);
-  const freeCount = slots.filter((slot) => slot.isFree).length;
-
-  return (
-    <section className="mt-10 grid gap-4 md:grid-cols-[12rem_1fr] md:gap-8">
-      <div>
-        <h3 className="text-xl font-semibold">{table.name}</h3>
-        <p className="text-muted">
-          {table.gameType}, {formatRupees(table.pricePerHourLkr)} an hour
-        </p>
-        <p className="mt-1 font-medium text-baize">
-          {freeCount === 0 ? "No free slots" : `${freeCount} free ${freeCount === 1 ? "slot" : "slots"}`}
-        </p>
-      </div>
-      <div>
-        <SlotList slots={beforeMidnight} />
-        {afterMidnight.length > 0 && (
-          <>
-            <p className="mt-4 mb-2 text-sm text-muted">After midnight</p>
-            <SlotList slots={afterMidnight} />
-          </>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function SlotList({ slots }: { slots: Slot[] }) {
-  return (
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-2">
-      {slots.map(({ startsAt, isFree }) => (
-        <li
-          key={startsAt.getTime()}
-          className={`rounded-md py-2 text-center text-sm tabular-nums ${
-            isFree ? "bg-baize-pale font-medium text-baize-deep" : "bg-neutral-100 text-neutral-500"
-          }`}
-        >
-          {isFree ? (
-            formatTime(startsAt)
-          ) : (
-            <>
-              <s>{formatTime(startsAt)}</s>
-              <span className="sr-only"> unavailable</span>
-            </>
-          )}
-        </li>
-      ))}
-    </ul>
   );
 }
 

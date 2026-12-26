@@ -68,4 +68,5 @@ These rules need Venue settings or the current time, so the server checks them b
 - **Special closures:** no separate concept at launch. The dashboard gets a "close for the day" button that adds Blocked Slots to every Table for that day. It blocks only Slots that are still free: the no-overlap rule means a block can't cover a Hold or a Booking, so the Owner answers or cancels those separately.
 - **Managers:** no dashboard sign-in at launch. Only Owners sign in. Whoever holds the Booking Number works through the confirm/reject links.
 - **Booking window:** a Slot can be requested from 30 minutes before it starts, so the Venue gets a full Hold to reply, up to 14 days ahead. Both limits are the same for every Venue.
+- **Too-short gaps:** a free run shorter than the Venue's `min_booking_slots` shows as unavailable, since nobody can request it.
 - **Late nights:** Slots after midnight belong to the day the Venue opened. 1:00 am on a Friday night session is listed under Friday, and Friday stays selectable after midnight while it still has Slots inside the booking window. The 14 days count opening days, in Colombo dates.

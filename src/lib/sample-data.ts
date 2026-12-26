@@ -1,28 +1,14 @@
 // Made-up Venue and claims, standing in until the app reads from Supabase.
-import type { Claim, OpeningHours } from "./availability";
+import type { Claim } from "./availability";
 import { colomboDate, colomboTime } from "./colombo";
-
-export type Venue = {
-  slug: string;
-  name: string;
-  address: string;
-  description: string;
-  minBookingSlots: number;
-  openingHours: OpeningHours[];
-  tables: {
-    id: string;
-    name: string;
-    gameType: string;
-    pricePerHourLkr: number;
-    isActive: boolean;
-  }[];
-};
+import type { Venue } from "./venue";
 
 const venue: Venue = {
   slug: "sample-cue-room",
   name: "Sample Cue Room",
   address: "1 Example Road, Colombo",
   description: "Two snooker tables and a pool table, open until 2 am every day.",
+  bookingNumber: null,
   minBookingSlots: 2,
   openingHours: [
     { weekday: 0, opensAt: "10:00", closesAt: "02:00" },

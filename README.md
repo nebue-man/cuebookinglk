@@ -2,7 +2,7 @@
 
 Find a billiard venue in Sri Lanka and book a table, confirmed over WhatsApp.
 
-So far there is one page: a Venue's public profile with its free Slots, using made-up data from `src/lib/sample-data.ts`.
+So far there is one page: a Venue's public profile, where a Player can pick free Slots and get a WhatsApp message to send. Nothing is saved yet. It uses made-up data from `src/lib/sample-data.ts`.
 
 ```sh
 npm install

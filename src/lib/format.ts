@@ -1,4 +1,4 @@
-import { colomboTime } from "@/lib/colombo";
+import { colomboTime } from "./colombo";
 
 const time = new Intl.DateTimeFormat("en-US", {
   timeZone: "Asia/Colombo",
@@ -23,6 +23,10 @@ export const formatDay = datePart({ day: "numeric", month: "short" });
 export const formatFullDate = datePart({ weekday: "long", day: "numeric", month: "long" });
 
 export const formatRupees = (amount: number) => `Rs ${amount.toLocaleString("en-US")}`;
+
+/** What a run of Slots costs, to the nearest rupee. */
+export const formatPrice = (pricePerHourLkr: number, slots: number) =>
+  formatRupees(Math.round((pricePerHourLkr * slots) / 2));
 
 /** Two 30-minute Slots is "1 hour". */
 export function formatSlotCount(slots: number) {

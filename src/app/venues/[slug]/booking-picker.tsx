@@ -1,0 +1,296 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useTransition, type SubmitEvent } from "react";
+import { SLOT_MS, type Slot } from "@/lib/availability";
+import type { BookingRequest, RequestErrors, RequestResult } from "@/lib/booking-request";
+import { colomboTime } from "@/lib/colombo";
+import { formatPrice, formatRupees, formatSlotCount, formatTime } from "@/lib/format";
+import type { Table } from "@/lib/venue";
+import { tapSlot, type Selection } from "./selection";
+
+type TableWithSlots = Table & { slots: Slot[] };
+
+type Props = {
+  date: string;
+  minBookingSlots: number;
+  tables: TableWithSlots[];
+  requestBooking: (input: Record<keyof BookingRequest, string>) => Promise<RequestResult>;
+};
+
+export function BookingPicker({ date, minBookingSlots, tables, requestBooking }: Props) {
+  const router = useRouter();
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const [player, setPlayer] = useState({ name: "", whatsapp: "" });
+  const [errors, setErrors] = useState<RequestErrors>({});
+  const [ready, setReady] = useState<{ whatsappUrl: string; message: string } | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  function tap(table: TableWithSlots, at: number) {
+    if (isPending) return; // The answer on its way is for the current selection.
+    setSelection(tapSlot(selection, { tableId: table.id, at }, table.slots, minBookingSlots));
+    setErrors({});
+    setReady(null);
+  }
+
+  function submit(startsAt: Date, endsAt: Date, tableId: string) {
+    startTransition(async () => {
+      const result = await requestBooking({
+        date,
+        tableId,
+        startsAt: startsAt.toISOString(),
+        endsAt: endsAt.toISOString(),
+        playerName: player.name,
+        playerWhatsapp: player.whatsapp,
+      }).catch(
+        (): RequestResult => ({
+          ok: false,
+          errors: { time: "Something went wrong. Check your connection and try again." },
+        }),
+      );
+      if (result.ok) {
+        setErrors({});
+        setReady(result);
+      } else {
+        setErrors(result.errors);
+        if (result.errors.time) router.refresh(); // Show which Slots are free now.
+      }
+    });
+  }
+
+  return tables.map((table) => {
+    const picked = selection?.tableId === table.id ? selection : null;
+    return (
+      <section key={table.id} className="mt-10 grid gap-4 md:grid-cols-[12rem_1fr] md:gap-8">
+        <TableSummary table={table} />
+        <div>
+          <SlotPicker date={date} table={table} picked={picked} onTap={(at) => tap(table, at)} />
+          {picked && (
+            <RequestPanel
+              table={table}
+              picked={picked}
+              player={player}
+              onPlayerChange={setPlayer}
+              errors={errors}
+              ready={ready}
+              onChangeDetails={() => setReady(null)}
+              isPending={isPending}
+              onSubmit={submit}
+            />
+          )}
+        </div>
+      </section>
+    );
+  });
+}
+
+function TableSummary({ table }: { table: TableWithSlots }) {
+  const freeCount = table.slots.filter((slot) => slot.isFree).length;
+  return (
+    <div>
+      <h3 className="text-xl font-semibold">{table.name}</h3>
+      <p className="text-muted">
+        {table.gameType}, {formatRupees(table.pricePerHourLkr)} an hour
+      </p>
+      <p className="mt-1 font-medium text-baize">
+        {freeCount === 0 ? "No free slots" : `${freeCount} free ${freeCount === 1 ? "slot" : "slots"}`}
+      </p>
+    </div>
+  );
+}
+
+type SlotPickerProps = {
+  date: string;
+  table: TableWithSlots;
+  picked: Selection | null;
+  onTap: (at: number) => void;
+};
+
+function SlotPicker({ date, table, picked, onTap }: SlotPickerProps) {
+  const midnight = colomboTime(date, "24:00");
+  const slots = table.slots.map((slot, at) => ({
+    ...slot,
+    at,
+    isPicked: picked !== null && at >= picked.first && at <= picked.last,
+  }));
+  const beforeMidnight = slots.filter((slot) => slot.startsAt.getTime() < midnight);
+  const afterMidnight = slots.filter((slot) => slot.startsAt.getTime() >= midnight);
+
+  const list = (group: typeof slots) => (
+    <ul className="grid grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-2">
+      {group.map(({ at, startsAt, isFree, isPicked }) => (
+        <li key={at}>
+          {isFree ? (
+            <button
+              type="button"
+              aria-pressed={isPicked}
+              onClick={() => onTap(at)}
+              className={`min-h-11 w-full cursor-pointer rounded-md text-sm font-medium tabular-nums outline-offset-2 focus-visible:outline-2 focus-visible:outline-baize ${
+                isPicked ? "bg-baize text-white" : "bg-baize-pale text-baize-deep hover:bg-baize-soft"
+              }`}
+            >
+              {formatTime(startsAt)}
+            </button>
+          ) : (
+            <span className="grid min-h-11 place-items-center rounded-md bg-neutral-100 text-sm text-neutral-500 tabular-nums">
+              <s>{formatTime(startsAt)}</s>
+              <span className="sr-only">unavailable</span>
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+
+  return (
+    <div role="group" aria-label={`${table.name} times`}>
+      {list(beforeMidnight)}
+      {afterMidnight.length > 0 && (
+        <>
+          <p className="mt-4 mb-2 text-sm text-muted">After midnight</p>
+          {list(afterMidnight)}
+        </>
+      )}
+    </div>
+  );
+}
+
+type Player = { name: string; whatsapp: string };
+
+type RequestPanelProps = {
+  table: TableWithSlots;
+  picked: Selection;
+  player: Player;
+  onPlayerChange: (player: Player) => void;
+  errors: RequestErrors;
+  ready: { whatsappUrl: string; message: string } | null;
+  onChangeDetails: () => void;
+  isPending: boolean;
+  onSubmit: (startsAt: Date, endsAt: Date, tableId: string) => void;
+};
+
+function RequestPanel(props: RequestPanelProps) {
+  const { table, picked, player, onPlayerChange, errors, ready, isPending } = props;
+  const startsAt = table.slots[picked.first].startsAt;
+  const endsAt = new Date(table.slots[picked.last].startsAt.getTime() + SLOT_MS);
+  const slotCount = picked.last - picked.first + 1;
+
+  const formRef = useRef<HTMLFormElement>(null);
+  const readyRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (ready) readyRef.current?.focus();
+  }, [ready]);
+  useEffect(() => {
+    formRef.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
+  }, [errors]);
+
+  function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    props.onSubmit(startsAt, endsAt, table.id);
+  }
+
+  return (
+    <div className="mt-6 rounded-lg bg-neutral-100 p-5">
+      <p className="text-lg font-semibold">
+        {table.name}, {formatTime(startsAt)} to {formatTime(endsAt)}
+      </p>
+      <p className="text-muted">
+        {formatSlotCount(slotCount)}, {formatPrice(table.pricePerHourLkr, slotCount)}
+      </p>
+
+      {ready ? (
+        <div className="mt-5">
+          <h4 ref={readyRef} tabIndex={-1} className="font-semibold outline-none">
+            Your message is ready
+          </h4>
+          <p className="mt-1 text-muted">
+            Send it on WhatsApp. The table is yours only once the venue replies to confirm.
+          </p>
+          <p className="mt-3 rounded-md bg-white p-4 text-sm wrap-break-word whitespace-pre-line">
+            {ready.message}
+          </p>
+          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
+            <a href={ready.whatsappUrl} target="_blank" rel="noreferrer" className={PRIMARY}>
+              Open WhatsApp
+            </a>
+            <button
+              type="button"
+              onClick={props.onChangeDetails}
+              className="min-h-11 cursor-pointer font-medium text-baize underline underline-offset-4"
+            >
+              Change details
+            </button>
+          </div>
+        </div>
+      ) : (
+        <form ref={formRef} onSubmit={submit} noValidate className="mt-5 grid gap-4">
+          <p role="alert" className="text-red-700 empty:hidden">
+            {errors.time}
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              label="Your name"
+              name="name"
+              autoComplete="name"
+              value={player.name}
+              onChange={(name) => onPlayerChange({ ...player, name })}
+              error={errors.playerName}
+            />
+            <Field
+              label="WhatsApp number"
+              name="tel"
+              type="tel"
+              autoComplete="tel"
+              value={player.whatsapp}
+              onChange={(whatsapp) => onPlayerChange({ ...player, whatsapp })}
+              error={errors.playerWhatsapp}
+            />
+          </div>
+          <button type="submit" disabled={isPending} className={`${PRIMARY} justify-self-start`}>
+            {isPending ? "Checking…" : "Write my request"}
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+const PRIMARY =
+  "inline-flex min-h-11 cursor-pointer items-center rounded-md bg-baize px-5 font-medium text-white outline-offset-2 hover:bg-baize-deep focus-visible:outline-2 focus-visible:outline-baize disabled:cursor-wait disabled:opacity-70";
+
+type FieldProps = {
+  label: string;
+  name: string;
+  type?: "text" | "tel";
+  autoComplete: string;
+  value: string;
+  onChange: (value: string) => void;
+  error?: string;
+};
+
+function Field({ label, name, type = "text", autoComplete, value, onChange, error }: FieldProps) {
+  const errorId = `${name}-error`;
+  return (
+    <div>
+      <label htmlFor={name} className="font-medium">
+        {label}
+      </label>
+      <input
+        id={name}
+        name={name}
+        type={type}
+        autoComplete={autoComplete}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
+        className="mt-1 block min-h-11 w-full rounded-md border border-neutral-400 bg-white px-3 outline-offset-1 focus-visible:outline-2 focus-visible:outline-baize aria-invalid:border-red-700"
+      />
+      {error && (
+        <p id={errorId} className="mt-1 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

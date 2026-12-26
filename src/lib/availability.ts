@@ -1,5 +1,4 @@
-// Which Slots are free. The rules are in docs/data-model.md. Minimum Booking Length is
-// not applied here, because it depends on the run of Slots a Player picks.
+// Which Slots a Player can request. The rules are in docs/data-model.md.
 import { colomboDate, colomboTime } from "./colombo";
 
 export type OpeningHours = {
@@ -21,7 +20,11 @@ export type Claim = {
   expiresAt: Date | null;
 };
 
-export type Slot = { startsAt: Date; isFree: boolean };
+export type Slot = {
+  startsAt: Date;
+  /** Can be part of a request: nobody has it, and the free run it is in is long enough. */
+  isFree: boolean;
+};
 
 export type Availability = {
   /** Opening days a Player can pick, as Colombo "YYYY-MM-DD". */
@@ -32,7 +35,11 @@ export type Availability = {
 };
 
 type Input = {
-  venue: { openingHours: OpeningHours[]; tables: { id: string; isActive: boolean }[] };
+  venue: {
+    openingHours: OpeningHours[];
+    minBookingSlots: number;
+    tables: { id: string; isActive: boolean }[];
+  };
   claims: Claim[];
   now: Date;
   /** The day asked for. Anything outside the booking window falls back to the first day. */
@@ -41,7 +48,7 @@ type Input = {
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
-const SLOT = 30 * MINUTE;
+export const SLOT_MS = 30 * MINUTE;
 const MIN_NOTICE = 30 * MINUTE;
 const MAX_DAYS_AHEAD = 14;
 
@@ -53,9 +60,20 @@ function slotStarts(openingHours: OpeningHours[], date: string): number[] {
     const opens = colomboTime(date, hours.opensAt);
     let closes = colomboTime(date, hours.closesAt);
     if (closes <= opens) closes += DAY;
-    for (let start = opens; start < closes; start += SLOT) starts.add(start);
+    for (let start = opens; start < closes; start += SLOT_MS) starts.add(start);
   }
   return [...starts].sort((a, b) => a - b);
+}
+
+/** Drops the starts whose back-to-back run has fewer than `min` Slots. */
+function inLongEnoughRuns(starts: number[], min: number): number[] {
+  const runs: number[][] = [];
+  for (const start of starts) {
+    const run = runs.at(-1);
+    if (run && run.at(-1) === start - SLOT_MS) run.push(start);
+    else runs.push([start]);
+  }
+  return runs.filter((run) => run.length >= min).flat();
 }
 
 function takesSlots(claim: Claim, now: number): boolean {
@@ -65,11 +83,15 @@ function takesSlots(claim: Claim, now: number): boolean {
 
 export function getAvailability({ venue, claims, now: nowDate, date: requested }: Input): Availability {
   const now = nowDate.getTime();
-  const earliest = now + MIN_NOTICE;
+  const requestable = (starts: number[]) =>
+    inLongEnoughRuns(
+      starts.filter((start) => start >= now + MIN_NOTICE),
+      venue.minBookingSlots,
+    );
 
   const dates = Array.from({ length: MAX_DAYS_AHEAD + 1 }, (_, day) => colomboDate(now + day * DAY));
   const lastNight = colomboDate(now - DAY);
-  if (slotStarts(venue.openingHours, lastNight).some((start) => start >= earliest)) {
+  if (requestable(slotStarts(venue.openingHours, lastNight)).length > 0) {
     dates.unshift(lastNight);
   }
   const date = dates.find((d) => d === requested) ?? dates[0];
@@ -77,24 +99,25 @@ export function getAvailability({ venue, claims, now: nowDate, date: requested }
   const starts = slotStarts(venue.openingHours, date);
   const taken = claims.filter((claim) => takesSlots(claim, now));
 
+  const isTaken = (tableId: string, start: number) =>
+    taken.some(
+      (claim) =>
+        claim.tableId === tableId &&
+        claim.startsAt.getTime() < start + SLOT_MS &&
+        claim.endsAt.getTime() > start,
+    );
+
   return {
     dates,
     date,
     tables: venue.tables
       .filter((table) => table.isActive)
-      .map((table) => ({
-        tableId: table.id,
-        slots: starts.map((start) => ({
-          startsAt: new Date(start),
-          isFree:
-            start >= earliest &&
-            !taken.some(
-              (claim) =>
-                claim.tableId === table.id &&
-                claim.startsAt.getTime() < start + SLOT &&
-                claim.endsAt.getTime() > start,
-            ),
-        })),
-      })),
+      .map(({ id }) => {
+        const free = new Set(requestable(starts.filter((start) => !isTaken(id, start))));
+        return {
+          tableId: id,
+          slots: starts.map((start) => ({ startsAt: new Date(start), isFree: free.has(start) })),
+        };
+      }),
   };
 }
