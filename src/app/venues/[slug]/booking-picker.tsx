@@ -190,68 +190,83 @@ function RequestPanel(props: RequestPanelProps) {
   }
 
   return (
-    <div className="mt-6 rounded-lg bg-neutral-100 p-5">
-      <p className="text-lg font-semibold">
-        {table.name}, {formatTime(startsAt)} to {formatTime(endsAt)}
-      </p>
-      <p className="text-muted">
-        {formatSlotCount(slotCount)}, {formatPrice(table.pricePerHourLkr, slotCount)}
-      </p>
-
-      {ready ? (
-        <div className="mt-5">
-          <h4 ref={readyRef} tabIndex={-1} className="font-semibold outline-none">
-            Your message is ready
-          </h4>
-          <p className="mt-1 text-muted">
-            Send it on WhatsApp. The table is yours only once the venue replies to confirm.
+    <>
+      {/* Stays at the bottom of the screen until the form below it scrolls into view. */}
+      <div className="sticky bottom-0 mt-6 flex items-center justify-between gap-4 rounded-t-lg bg-baize-deep px-5 py-3 text-white">
+        <div role="status">
+          <p className="font-semibold">
+            {table.name}, {formatTime(startsAt)} to {formatTime(endsAt)}
           </p>
-          <p className="mt-3 rounded-md bg-white p-4 text-sm wrap-break-word whitespace-pre-line">
-            {ready.message}
+          <p className="text-baize-pale">
+            {formatSlotCount(slotCount)}, {formatPrice(table.pricePerHourLkr, slotCount)}
           </p>
-          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
-            <a href={ready.whatsappUrl} target="_blank" rel="noreferrer" className={PRIMARY}>
-              Open WhatsApp
-            </a>
-            <button
-              type="button"
-              onClick={props.onChangeDetails}
-              className="min-h-11 cursor-pointer font-medium text-baize underline underline-offset-4"
-            >
-              Change details
-            </button>
-          </div>
         </div>
-      ) : (
-        <form ref={formRef} onSubmit={submit} noValidate className="mt-5 grid gap-4">
-          <p role="alert" className="text-red-700 empty:hidden">
-            {errors.time}
-          </p>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              label="Your name"
-              name="name"
-              autoComplete="name"
-              value={player.name}
-              onChange={(name) => onPlayerChange({ ...player, name })}
-              error={errors.playerName}
-            />
-            <Field
-              label="WhatsApp number"
-              name="tel"
-              type="tel"
-              autoComplete="tel"
-              value={player.whatsapp}
-              onChange={(whatsapp) => onPlayerChange({ ...player, whatsapp })}
-              error={errors.playerWhatsapp}
-            />
-          </div>
-          <button type="submit" disabled={isPending} className={`${PRIMARY} justify-self-start`}>
-            {isPending ? "Checking…" : "Write my request"}
+        {!ready && (
+          <button
+            type="button"
+            onClick={() => formRef.current?.querySelector("input")?.focus()}
+            className="min-h-11 shrink-0 cursor-pointer rounded-md bg-white px-4 font-medium text-baize-deep outline-offset-2 hover:bg-baize-pale focus-visible:outline-2 focus-visible:outline-white"
+          >
+            Add details
           </button>
-        </form>
-      )}
-    </div>
+        )}
+      </div>
+      <div className="rounded-b-lg bg-neutral-100 p-5">
+        {ready ? (
+          <div>
+            <h4 ref={readyRef} tabIndex={-1} className="font-semibold outline-none">
+              Your message is ready
+            </h4>
+            <p className="mt-1 text-muted">
+              Send it on WhatsApp. The table is yours only once the venue replies to confirm.
+            </p>
+            <p className="mt-3 rounded-md bg-white p-4 text-sm wrap-break-word whitespace-pre-line">
+              {ready.message}
+            </p>
+            <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
+              <a href={ready.whatsappUrl} target="_blank" rel="noreferrer" className={PRIMARY}>
+                Open WhatsApp
+              </a>
+              <button
+                type="button"
+                onClick={props.onChangeDetails}
+                className="min-h-11 cursor-pointer font-medium text-baize underline underline-offset-4"
+              >
+                Change details
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form ref={formRef} onSubmit={submit} noValidate className="grid gap-4">
+            <p role="alert" className="text-red-700 empty:hidden">
+              {errors.time}
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                label="Your name"
+                name="name"
+                autoComplete="name"
+                value={player.name}
+                onChange={(name) => onPlayerChange({ ...player, name })}
+                error={errors.playerName}
+              />
+              <Field
+                label="WhatsApp number"
+                name="tel"
+                type="tel"
+                autoComplete="tel"
+                value={player.whatsapp}
+                onChange={(whatsapp) => onPlayerChange({ ...player, whatsapp })}
+                error={errors.playerWhatsapp}
+              />
+            </div>
+            <button type="submit" disabled={isPending} className={`${PRIMARY} justify-self-start`}>
+              {isPending ? "Checking…" : "Write my request"}
+            </button>
+          </form>
+        )}
+      </div>
+    </>
   );
 }
 
