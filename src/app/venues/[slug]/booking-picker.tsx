@@ -3,10 +3,16 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type SubmitEvent } from "react";
 import { SLOT_MS, type Slot } from "@/lib/availability";
-import type { BookingRequest, RequestErrors, RequestResult } from "@/lib/booking-request";
+import type {
+  BookingRequestInput,
+  ReadyMessage,
+  RequestErrors,
+  RequestResult,
+} from "@/lib/booking-request";
 import { colomboTime } from "@/lib/colombo";
 import { formatPrice, formatRupees, formatSlotCount, formatTime } from "@/lib/format";
 import type { Table } from "@/lib/venue";
+import { usePlayerDetails, type PlayerDetails } from "./player-details";
 import { tapSlot, type Selection } from "./selection";
 
 type TableWithSlots = Table & { slots: Slot[] };
@@ -15,20 +21,22 @@ type Props = {
   date: string;
   minBookingSlots: number;
   tables: TableWithSlots[];
-  requestBooking: (input: Record<keyof BookingRequest, string>) => Promise<RequestResult>;
+  requestBooking: (input: Record<keyof BookingRequestInput, string>) => Promise<RequestResult>;
 };
 
 export function BookingPicker({ date, minBookingSlots, tables, requestBooking }: Props) {
   const router = useRouter();
   const [selection, setSelection] = useState<Selection | null>(null);
-  const [player, setPlayer] = useState({ name: "", whatsapp: "" });
+  const [player, setPlayer] = usePlayerDetails();
+  const [notice, setNotice] = useState<{ tableId: string; text: string } | null>(null);
   const [errors, setErrors] = useState<RequestErrors>({});
-  const [ready, setReady] = useState<{ whatsappUrl: string; message: string } | null>(null);
+  const [ready, setReady] = useState<ReadyMessage | null>(null);
   const [isPending, startTransition] = useTransition();
 
   function tap(table: TableWithSlots, at: number) {
     if (isPending) return; // The answer on its way is for the current selection.
     setSelection(tapSlot(selection, { tableId: table.id, at }, table.slots, minBookingSlots));
+    setNotice(null);
     setErrors({});
     setReady(null);
   }
@@ -42,18 +50,23 @@ export function BookingPicker({ date, minBookingSlots, tables, requestBooking }:
         endsAt: endsAt.toISOString(),
         playerName: player.name,
         playerWhatsapp: player.whatsapp,
-      }).catch(
-        (): RequestResult => ({
-          ok: false,
-          errors: { time: "Something went wrong. Check your connection and try again." },
-        }),
-      );
-      if (result.ok) {
+      }).catch(() => null);
+
+      setNotice(null);
+      if (!result) {
+        // Keep everything, so the Player can just try again.
+        const text = "Something went wrong. Check your connection and try again.";
+        setNotice({ tableId, text });
+      } else if (result.ok) {
         setErrors({});
         setReady(result);
       } else {
         setErrors(result.errors);
-        if (result.errors.time) router.refresh(); // Show which Slots are free now.
+        if (result.errors.time) {
+          setNotice({ tableId, text: result.errors.time });
+          setSelection(null);
+          router.refresh(); // Show which Slots are free now.
+        }
       }
     });
   }
@@ -65,6 +78,11 @@ export function BookingPicker({ date, minBookingSlots, tables, requestBooking }:
         <TableSummary table={table} />
         <div>
           <SlotPicker date={date} table={table} picked={picked} onTap={(at) => tap(table, at)} />
+          {notice?.tableId === table.id && (
+            <p role="alert" className="mt-4 text-red-700">
+              {notice.text}
+            </p>
+          )}
           {picked && (
             <RequestPanel
               table={table}
@@ -155,15 +173,13 @@ function SlotPicker({ date, table, picked, onTap }: SlotPickerProps) {
   );
 }
 
-type Player = { name: string; whatsapp: string };
-
 type RequestPanelProps = {
   table: TableWithSlots;
   picked: Selection;
-  player: Player;
-  onPlayerChange: (player: Player) => void;
+  player: PlayerDetails;
+  onPlayerChange: (player: PlayerDetails) => void;
   errors: RequestErrors;
-  ready: { whatsappUrl: string; message: string } | null;
+  ready: ReadyMessage | null;
   onChangeDetails: () => void;
   isPending: boolean;
   onSubmit: (startsAt: Date, endsAt: Date, tableId: string) => void;
@@ -238,9 +254,6 @@ function RequestPanel(props: RequestPanelProps) {
           </div>
         ) : (
           <form ref={formRef} onSubmit={submit} noValidate className="grid gap-4">
-            <p role="alert" className="text-red-700 empty:hidden">
-              {errors.time}
-            </p>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field
                 label="Your name"
@@ -249,6 +262,7 @@ function RequestPanel(props: RequestPanelProps) {
                 value={player.name}
                 onChange={(name) => onPlayerChange({ ...player, name })}
                 error={errors.playerName}
+                readOnly={isPending}
               />
               <Field
                 label="WhatsApp number"
@@ -258,6 +272,7 @@ function RequestPanel(props: RequestPanelProps) {
                 value={player.whatsapp}
                 onChange={(whatsapp) => onPlayerChange({ ...player, whatsapp })}
                 error={errors.playerWhatsapp}
+                readOnly={isPending}
               />
             </div>
             <button type="submit" disabled={isPending} className={`${PRIMARY} justify-self-start`}>
@@ -281,9 +296,11 @@ type FieldProps = {
   value: string;
   onChange: (value: string) => void;
   error?: string;
+  readOnly: boolean;
 };
 
-function Field({ label, name, type = "text", autoComplete, value, onChange, error }: FieldProps) {
+function Field(props: FieldProps) {
+  const { label, name, type = "text", autoComplete, value, onChange, error, readOnly } = props;
   const errorId = `${name}-error`;
   return (
     <div>
@@ -296,6 +313,7 @@ function Field({ label, name, type = "text", autoComplete, value, onChange, erro
         type={type}
         autoComplete={autoComplete}
         value={value}
+        readOnly={readOnly}
         onChange={(event) => onChange(event.target.value)}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}

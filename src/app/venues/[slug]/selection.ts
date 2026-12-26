@@ -20,13 +20,13 @@ function freeRun(slots: Slot[], at: number) {
 /**
  * The selection after a tap on a free Slot. The first tap picks the shortest booking,
  * a tap further along the same free run stretches it, and a tap on a picked Slot
- * removes it. Null when what is left is too short to book.
+ * removes it, keeping the longer side. Null when what is left is too short to book.
  */
 export function tapSlot(
   current: Selection | null,
   tap: { tableId: string; at: number },
   slots: Slot[],
-  minSlots: number,
+  minBookingSlots: number,
 ): Selection | null {
   const { tableId, at } = tap;
   const run = freeRun(slots, at);
@@ -35,11 +35,11 @@ export function tapSlot(
     const { first, last } = current;
     if (at < first) return { tableId, first: at, last };
     if (at > last) return { tableId, first, last: at };
-    const left = at === first ? { first: at + 1, last } : { first, last: at - 1 };
-    return left.last - left.first + 1 >= minSlots ? { tableId, ...left } : null;
+    const left = last - at > at - first ? { first: at + 1, last } : { first, last: at - 1 };
+    return left.last - left.first + 1 >= minBookingSlots ? { tableId, ...left } : null;
   }
 
   // Near the end of a run, the shortest booking has to start before the tapped Slot.
-  const last = Math.min(at + minSlots - 1, run.last);
-  return { tableId, first: last - minSlots + 1, last };
+  const last = Math.min(at + minBookingSlots - 1, run.last);
+  return { tableId, first: last - minBookingSlots + 1, last };
 }

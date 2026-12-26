@@ -19,6 +19,7 @@ const datePart = (options: Intl.DateTimeFormatOptions) => {
   return (date: string) => format.format(new Date(date));
 };
 export const formatWeekday = datePart({ weekday: "short" });
+export const formatLongWeekday = datePart({ weekday: "long" });
 export const formatDay = datePart({ day: "numeric", month: "short" });
 export const formatFullDate = datePart({ weekday: "long", day: "numeric", month: "long" });
 

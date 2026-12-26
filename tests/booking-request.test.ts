@@ -134,6 +134,8 @@ describe("the time asked for", () => {
     ["is on an unknown Table", { tableId: "nope" }],
     ["belongs to another day", { date: "2027-01-08" }],
     ["is not a time at all", { from: "nonsense" }],
+    ["comes with a day outside the booking window", { date: "2020-01-05" }],
+    ["comes with a day that isn't a date", { date: "nonsense" }],
   ])("is refused when it %s", (_, options) => {
     expect(errorsOf(prepare(options))).toEqual({ time: NOT_FREE });
   });
@@ -153,11 +155,12 @@ describe("the Player's details", () => {
     expect(messageOf(prepare({ whatsapp }))).toContain("WhatsApp: +94770000000\n");
   });
 
-  test("accepts a number from abroad with its country code", () => {
-    expect(messageOf(prepare({ whatsapp: "+44 7700 900123" }))).toContain(
-      "WhatsApp: +447700900123\n",
-    );
-  });
+  test.each(["+44 7700 900123", "+44 (0)7700 900123", "\u202a+447700900123\u202c"])(
+    "reads %j as a number from abroad",
+    (whatsapp) => {
+      expect(messageOf(prepare({ whatsapp }))).toContain("WhatsApp: +447700900123\n");
+    },
+  );
 
   test.each(["", "077 000", "+94 77 000", "07700000001", "call me", "+0770000000"])(
     "refuses %j as a WhatsApp number",
@@ -168,8 +171,17 @@ describe("the Player's details", () => {
     },
   );
 
-  test("needs a name", () => {
-    expect(errorsOf(prepare({ name: "  " }))).toEqual({ playerName: "Enter your name." });
+  test.each(["", "  ", "\u200b", "..."])("refuses %j as a name", (name) => {
+    expect(errorsOf(prepare({ name }))).toEqual({ playerName: "Enter your name." });
+  });
+
+  test("keeps a Sinhala name as typed, joiners included", () => {
+    const name = "\u0DC1\u0DCA\u200D\u0DBB\u0DD3";
+    expect(messageOf(prepare({ name }))).toContain(`Name: ${name}\n`);
+  });
+
+  test("survives a name with broken text encoding", () => {
+    expect(prepare({ name: "Nimal \ud800" }).ok).toBe(true);
   });
 
   test("refuses a name over 60 characters", () => {

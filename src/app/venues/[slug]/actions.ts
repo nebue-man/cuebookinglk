@@ -2,7 +2,7 @@
 
 import {
   prepareBookingRequest,
-  type BookingRequest,
+  type BookingRequestInput,
   type RequestResult,
 } from "@/lib/booking-request";
 import { getClaims, getVenue } from "@/lib/sample-data";
@@ -10,7 +10,7 @@ import { getClaims, getVenue } from "@/lib/sample-data";
 /** Anyone can call this with anything, so nothing about `input` is trusted. */
 export async function requestBooking(
   slug: string,
-  input: Record<keyof BookingRequest, string>,
+  input: Record<keyof BookingRequestInput, string>,
 ): Promise<RequestResult> {
   const venue = getVenue(String(slug));
   if (!venue) return { ok: false, errors: { time: "This venue isn’t taking bookings." } };

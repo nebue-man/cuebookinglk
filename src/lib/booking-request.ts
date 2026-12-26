@@ -1,9 +1,16 @@
 import { getAvailability, SLOT_MS, type Claim } from "./availability";
 import { colomboDate } from "./colombo";
-import { formatFullDate, formatPrice, formatSlotCount, formatTime } from "./format";
+import {
+  formatFullDate,
+  formatLongWeekday,
+  formatPrice,
+  formatSlotCount,
+  formatTime,
+} from "./format";
 import type { Table, Venue } from "./venue";
 
-export type BookingRequest = {
+/** What a Player typed and tapped. Not checked yet, and it holds no Slots. */
+export type BookingRequestInput = {
   /** The opening day the Slots are listed under, as Colombo "YYYY-MM-DD". */
   date: string;
   tableId: string;
@@ -15,11 +22,13 @@ export type BookingRequest = {
 
 export type RequestErrors = { time?: string; playerName?: string; playerWhatsapp?: string };
 
+export type ReadyMessage = { whatsappUrl: string; message: string };
+
 export type RequestResult =
-  | { ok: true; whatsappUrl: string; message: string }
+  | ({ ok: true } & ReadyMessage)
   | { ok: false; errors: RequestErrors };
 
-type Input = { venue: Venue; claims: Claim[]; now: Date; request: BookingRequest };
+type Input = { venue: Venue; claims: Claim[]; now: Date; request: BookingRequestInput };
 
 const MAX_NAME_LENGTH = 60;
 
@@ -35,8 +44,8 @@ export function prepareBookingRequest({ venue, claims, now, request }: Input): R
     errors.time = `The shortest booking here is ${formatSlotCount(venue.minBookingSlots)}.`;
   }
 
-  const playerName = request.playerName.trim().replace(/\s+/g, " ");
-  if (!playerName) errors.playerName = "Enter your name.";
+  const playerName = request.playerName.toWellFormed().trim().replace(/\s+/g, " ");
+  if (!/[\p{L}\p{N}]/u.test(playerName)) errors.playerName = "Enter your name.";
   else if (playerName.length > MAX_NAME_LENGTH) {
     errors.playerName = `Use a name of up to ${MAX_NAME_LENGTH} characters.`;
   }
@@ -57,7 +66,8 @@ export function prepareBookingRequest({ venue, claims, now, request }: Input): R
 
 /** How many Slots the request covers, or 0 unless every one of them is free. */
 function countFreeSlots({ venue, claims, now, request }: Input): number {
-  const { tables } = getAvailability({ venue, claims, now, date: request.date });
+  const { date, tables } = getAvailability({ venue, claims, now, date: request.date });
+  if (date !== request.date) return 0; // It fell back to another day.
   const slots = tables.find((t) => t.tableId === request.tableId)?.slots ?? [];
   const free = new Set(slots.filter((s) => s.isFree).map((s) => s.startsAt.getTime()));
 
@@ -73,16 +83,20 @@ function countFreeSlots({ venue, claims, now, request }: Input): number {
 
 /** "077 123 4567" to "+94771234567". Null if it can't be a phone number. */
 function toInternational(input: string): string | null {
-  const number = input.replace(/[\s().-]/g, "").replace(/^00/, "+");
+  const number = input
+    .replace(/\p{Cf}/gu, "") // Invisible marks that come along when a number is pasted.
+    .replace("(0)", "") // "+44 (0)7700…": the 0 is only for calls inside the country.
+    .replace(/[\s().-]/g, "")
+    .replace(/^00/, "+");
   const sriLankan = /^(?:\+?94)?0?([1-9]\d{8})$/.exec(number);
   if (sriLankan) return `+94${sriLankan[1]}`;
   return /^\+(?!94)[1-9]\d{7,14}$/.test(number) ? number : null;
 }
 
-function writeMessage(venue: Venue, table: Table, slotCount: number, request: BookingRequest) {
+function writeMessage(venue: Venue, table: Table, slotCount: number, request: BookingRequestInput) {
   const { date, startsAt, endsAt, playerName, playerWhatsapp } = request;
   const startDate = colomboDate(startsAt.getTime());
-  const night = startDate === date ? "" : ` (${formatFullDate(date).split(" ")[0]} night)`;
+  const night = startDate === date ? "" : ` (${formatLongWeekday(date)} night)`;
   return [
     `Hi ${venue.name}, I’d like to book a table.`,
     "",
