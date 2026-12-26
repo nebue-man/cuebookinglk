@@ -1,0 +1,20 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-geist), system-ui, sans-serif;
+  --color-baize: #0c5a43;
+  --color-baize-deep: #073c2d;
+  --color-baize-pale: #dcefe6;
+  --color-ink: #14211c;
+  --color-muted: #55645d;
+}
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  background: #fff;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
