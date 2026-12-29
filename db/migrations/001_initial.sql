@@ -1,5 +1,5 @@
--- CueBooking.lk data model (draft). See docs/data-model.md for the reasoning.
--- Targets Postgres 15+ on Supabase. Meant to become the first migration.
+-- CueBooking.lk data model. See docs/data-model.md for the reasoning.
+-- Targets Postgres 15+ on Supabase. Already applied: change the database with a new migration.
 
 create extension if not exists btree_gist;
 

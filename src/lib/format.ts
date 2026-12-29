@@ -34,3 +34,7 @@ export function formatSlotCount(slots: number) {
   if (slots === 1) return "30 minutes";
   return slots === 2 ? "1 hour" : `${slots / 2} hours`;
 }
+
+/** "about 4 km", to go before "away" or "from Balangoda". */
+export const formatDistance = (km: number) =>
+  km < 1 ? "less than 1 km" : `about ${Math.round(km)} km`;

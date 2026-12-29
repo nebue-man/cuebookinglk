@@ -11,15 +11,15 @@ import {
   formatSlotCount,
   formatWeekday,
 } from "@/lib/format";
-import { getClaims, getVenue } from "@/lib/sample-data";
 import type { Venue } from "@/lib/venue";
+import { getClaims, getVenue, SAMPLE_SLUG } from "@/lib/venues";
 import { requestBooking } from "./actions";
 import { BookingPicker } from "./booking-picker";
 
 type Props = PageProps<"/venues/[slug]">;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const venue = getVenue((await params).slug);
+  const venue = await getVenue((await params).slug);
   if (!venue) return { title: "Venue not found | CueBooking.lk" };
   return { title: `${venue.name} | CueBooking.lk`, description: venue.description };
 }
@@ -33,15 +33,16 @@ export default function Page(props: Props) {
 }
 
 async function VenueProfile({ params, searchParams }: Props) {
-  const venue = getVenue((await params).slug);
-  if (!venue) notFound();
+  const { slug } = await params;
   const { date: requested } = await searchParams;
 
   await connection(); // Free Slots depend on the current time.
   const now = new Date();
+  const [venue, claims] = await Promise.all([getVenue(slug), getClaims(slug, now)]);
+  if (!venue) notFound();
   const { dates, date, tables } = getAvailability({
     venue,
-    claims: getClaims(now),
+    claims,
     now,
     date: typeof requested === "string" ? requested : undefined,
   });
@@ -50,46 +51,65 @@ async function VenueProfile({ params, searchParams }: Props) {
   return (
     <>
       <header className="bg-baize text-white">
-        <div className="mx-auto max-w-5xl px-5 py-8 sm:py-12">
-          <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
+        <div className="mx-auto max-w-5xl px-5 pt-4 pb-8 sm:pb-12">
+          <Link
+            href="/"
+            className="inline-flex min-h-11 items-center underline underline-offset-4 outline-offset-2 focus-visible:outline-2 focus-visible:outline-white"
+          >
+            All venues
+          </Link>
+          <h1 className="mt-4 text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
             {venue.name}
           </h1>
           <p className="mt-3 text-lg">{venue.address}</p>
           <p className="mt-1 max-w-prose text-baize-pale">{venue.description}</p>
         </div>
-        <p className="bg-baize-deep">
-          <span className="mx-auto block max-w-5xl px-5 py-2.5 text-sm">
-            This is a sample venue. You can try a booking request, but nothing is saved.
-          </span>
-        </p>
+        {venue.slug === SAMPLE_SLUG && (
+          <p className="bg-baize-deep">
+            <span className="mx-auto block max-w-5xl px-5 py-2.5 text-sm">
+              This is a sample venue. You can try a booking request, but nothing is saved.
+            </span>
+          </p>
+        )}
       </header>
 
       <main className="mx-auto max-w-5xl px-5 pb-16">
-        <DatePicker slug={venue.slug} dates={dates} selected={date} />
-
-        <h2 className="text-2xl font-semibold tracking-tight">{formatFullDate(date)}</h2>
-        {isOpen ? (
+        {venue.isTakingBookings ? (
           <>
-            <p className="mt-1 text-muted">
-              Tap a free time to start, then a later one to stay longer. The shortest booking is{" "}
-              {formatSlotCount(venue.minBookingSlots)}. Crossed-out times are unavailable.
-            </p>
-            <BookingPicker
-              key={date}
-              date={date}
-              minBookingSlots={venue.minBookingSlots}
-              tables={venue.tables.flatMap((table) => {
-                const slots = tables.find((t) => t.tableId === table.id)?.slots;
-                return slots ? [{ ...table, slots }] : [];
-              })}
-              requestBooking={requestBooking.bind(null, venue.slug)}
-            />
+            <DatePicker slug={venue.slug} dates={dates} selected={date} />
+
+            <h2 className="text-2xl font-semibold tracking-tight">{formatFullDate(date)}</h2>
+            {isOpen ? (
+              <>
+                <p className="mt-1 text-muted">
+                  Tap a free time to start, then a later one to stay longer. The shortest booking is{" "}
+                  {formatSlotCount(venue.minBookingSlots)}. Crossed-out times are unavailable.
+                </p>
+                <BookingPicker
+                  key={date}
+                  date={date}
+                  minBookingSlots={venue.minBookingSlots}
+                  tables={venue.tables.flatMap((table) => {
+                    const slots = tables.find((t) => t.tableId === table.id)?.slots;
+                    return slots ? [{ ...table, slots }] : [];
+                  })}
+                  requestBooking={requestBooking.bind(null, venue.slug)}
+                />
+              </>
+            ) : (
+              <p className="mt-1 text-muted">
+                {tables.length === 0
+                  ? "No tables are taking bookings right now."
+                  : "Closed on this day. Pick another date above."}
+              </p>
+            )}
           </>
         ) : (
-          <p className="mt-1 text-muted">
-            {tables.length === 0
-              ? "No tables are taking bookings right now."
-              : "Closed on this day. Pick another date above."}
+          <p className="mt-10 text-lg">
+            This venue isn’t taking bookings on CueBooking.lk right now.{" "}
+            <Link href="/" className="font-medium text-baize underline underline-offset-4">
+              See other venues
+            </Link>
           </p>
         )}
 

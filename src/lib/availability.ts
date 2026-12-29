@@ -52,14 +52,28 @@ export const SLOT_MS = 30 * MINUTE;
 const MIN_NOTICE = 30 * MINUTE;
 const MAX_DAYS_AHEAD = 14;
 
-function slotStarts(openingHours: OpeningHours[], date: string): number[] {
+/** The stretches a Venue is open on an opening day. The last may run past midnight. */
+function openStretches(openingHours: OpeningHours[], date: string) {
   const weekday = new Date(date).getUTCDay();
+  return openingHours
+    .filter((hours) => hours.weekday === weekday)
+    .map((hours) => {
+      const opens = colomboTime(date, hours.opensAt);
+      const closes = colomboTime(date, hours.closesAt);
+      return { opens, closes: closes <= opens ? closes + DAY : closes };
+    });
+}
+
+export function isOpenAt(openingHours: OpeningHours[], instant: Date): boolean {
+  const now = instant.getTime();
+  return [colomboDate(now - DAY), colomboDate(now)]
+    .flatMap((date) => openStretches(openingHours, date))
+    .some(({ opens, closes }) => opens <= now && now < closes);
+}
+
+function slotStarts(openingHours: OpeningHours[], date: string): number[] {
   const starts = new Set<number>();
-  for (const hours of openingHours) {
-    if (hours.weekday !== weekday) continue;
-    const opens = colomboTime(date, hours.opensAt);
-    let closes = colomboTime(date, hours.closesAt);
-    if (closes <= opens) closes += DAY;
+  for (const { opens, closes } of openStretches(openingHours, date)) {
     for (let start = opens; start < closes; start += SLOT_MS) starts.add(start);
   }
   return [...starts].sort((a, b) => a - b);

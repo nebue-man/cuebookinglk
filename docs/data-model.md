@@ -1,10 +1,11 @@
-# Data model (draft)
+# Data model
 
-The schema is in [`schema.sql`](schema.sql). It follows the terms in [`GLOSSARY.md`](../GLOSSARY.md) and the approach in [ADR 0002](adr/0002-tech-stack.md).
+The schema is the migrations in [`db/migrations`](../db/migrations), applied in order. It follows the terms in [`GLOSSARY.md`](../GLOSSARY.md) and the approach in [ADR 0002](adr/0002-tech-stack.md).
 
 ```mermaid
 erDiagram
-  launch_areas ||--o{ venues : "has"
+  districts ||--o{ towns : "contains"
+  towns ||--o{ venues : "has"
   owners ||--o{ venues : "manages"
   venues ||--o{ opening_hours : "open during"
   venues ||--o{ venue_photos : "shows"
@@ -15,7 +16,10 @@ erDiagram
 
 | Glossary term | Where it lives |
 |---|---|
-| Venue, Owner, Launch Area, Game Type, Table | Their own tables |
+| Venue, Owner, Town, District, Game Type, Table | Their own tables |
+| Launch Area | Nowhere. It only says where sign-ups start |
+| Approved Venue | `venues.approved_at` is set |
+| Listed Venue | A row in the `listed_venues` view |
 | Booking Number | `venues.booking_number` |
 | Player | No table. Each request stores `player_name` and `player_whatsapp` |
 | Slot | No table. A 30-minute step inside `table_claims.during` |
@@ -38,9 +42,12 @@ These rules hold even if the app has a bug:
 - **Slot boundaries.** Every range starts and ends on a :00 or :30 boundary and isn't empty. Colombo is UTC+5:30, so this check works on UTC times without converting them.
 - **Request vs block shape.** A request must have a Player's name, a WhatsApp number and an expiry time. A block must have none of them.
 - **No-shows** can only be marked on confirmed Bookings.
+- **Listing.** `listed_venues` holds only Venues that are approved, published, and inside their Owner's trial or paid period.
+- **Approval covers what was checked.** Changing a Venue's name, address, Town, map location or Booking Number clears `approved_at`, unless the same update sets a new approval.
+- **Public page.** `first_public_at` is stamped the first time a Venue is approved and published together, and it stays.
 - **Phone numbers** must be in international format (`+94…`), so the WhatsApp `wa.me` links work.
 
-All of these are tested against the schema in PGlite (Postgres compiled to WebAssembly) by [`schema.test.ts`](../tests/schema.test.ts). That covers overlapping and adjacent requests, a block clashing with a request, an off-boundary time, a missing phone number, a stale Hold before and after expiry, Holds that are too long or run past the start, the confirm-then-cancel path freeing Slots, and a Venue dropping out of the listing when its trial lapses.
+All of these are tested against the schema in PGlite (Postgres compiled to WebAssembly) by [`schema.test.ts`](../tests/schema.test.ts). That covers overlapping and adjacent requests, a block clashing with a request, an off-boundary time, a missing phone number, a stale Hold before and after expiry, Holds that are too long or run past the start, the confirm-then-cancel path freeing Slots, a Venue dropping out of the listing when its trial lapses, and every rule about approval.
 
 ## What the app enforces
 
@@ -70,3 +77,14 @@ These rules need Venue settings or the current time, so the server checks them b
 - **Booking window:** a Slot can be requested from 30 minutes before it starts, so the Venue gets a full Hold to reply, up to 14 days ahead. Both limits are the same for every Venue.
 - **Too-short gaps:** a free run shorter than the Venue's `min_booking_slots` shows as unavailable, since nobody can request it.
 - **Late nights:** Slots after midnight belong to the day the Venue opened. 1:00 am on a Friday night session is listed under Friday, and Friday stays selectable after midnight while it still has Slots inside the booking window. The 14 days count opening days, in Colombo dates.
+
+## Decided (29 Dec 2026)
+
+- **Where Venues can be:** anywhere in Sri Lanka. Every Venue has a Town, and every Town belongs to one of the 25 Districts. Towns are added as Venues sign up.
+- **Homepage:** shows every Listed Venue. Those open now come first, then the order is shuffled once a day so every Owner gets a turn near the top. There is no paid placement.
+- **Finding a Venue:** by Town or District, by Game Type, or with "Near me", which puts the closest first with no distance limit. When a place has nothing with the chosen Game Type, the closest Venues that have it are offered.
+- **Location stays on the Player's device:** the homepage sends every Listed Venue to the browser, and filtering and sorting happen there ([`browse.ts`](../src/lib/browse.ts)).
+- **Approval:** an admin visits the Venue in Colombo and Balangoda. Elsewhere it's a video call and a test of the Booking Number.
+- **No longer listed:** the Venue's page stays up without a booking form. Confirmed Bookings stand, and waiting requests can still be answered. A Venue that was never approved and published has no page.
+- **Sample Venue:** never approved, and shown only by `npm run dev`.
+- **Not at launch:** a map, search by name, reviews, price or free-time filters, other languages.

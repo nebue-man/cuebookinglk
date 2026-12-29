@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
@@ -14,14 +14,17 @@ beforeAll(async () => {
   db = new PGlite({ extensions: { btree_gist } });
   // Supabase provides auth.users; stand in for it here.
   await db.exec("create schema auth; create table auth.users (id uuid primary key);");
-  await db.exec(readFileSync(new URL("../docs/schema.sql", import.meta.url), "utf8"));
+  const migrations = new URL("../db/migrations/", import.meta.url);
+  for (const file of readdirSync(migrations).sort()) {
+    await db.exec(readFileSync(new URL(file, migrations), "utf8"));
+  }
   await db.exec(`
     insert into auth.users values ('${OWNER}');
-    insert into launch_areas (name, slug, is_live) values ('Colombo', 'colombo', true);
     insert into owners (id, name, email, trial_ends_at)
       values ('${OWNER}', 'Owner', 'owner@example.com', current_date + 30);
-    insert into venues (id, owner_id, launch_area_id, name, slug, address, lat, lng, booking_number, is_published)
-      values ('${VENUE}', '${OWNER}', 1, 'Venue', 'venue', 'Address', 6.9, 79.8, '+94771234567', true);
+    insert into venues (id, owner_id, town_id, name, slug, address, lat, lng, booking_number, is_published, approved_at)
+      select '${VENUE}', '${OWNER}', id, 'Venue', 'venue', 'Address', 6.9, 79.8, '+94771234567', true, now()
+      from towns where slug = 'balangoda';
     insert into game_types (name) values ('Snooker');
     insert into tables (id, venue_id, game_type_id, name, price_per_hour_lkr)
       values ('${TABLE}', '${VENUE}', 1, 'Table 1', 1000), ('${OTHER_TABLE}', '${VENUE}', 1, 'Table 2', 1000);`);
@@ -226,5 +229,73 @@ describe("listing", () => {
   test("a paid Venue stays listed after the trial", async () => {
     await db.exec("update owners set trial_ends_at = current_date - 2, paid_until = current_date + 10");
     expect(await listedVenues()).toBe(1);
+  });
+
+  test("a Venue the admin hasn't approved isn't listed", async () => {
+    await db.exec("update venues set approved_at = null");
+    expect(await listedVenues()).toBe(0);
+  });
+
+  test("an Approved Venue its Owner hasn't published isn't listed", async () => {
+    await db.exec("update venues set is_published = false");
+    expect(await listedVenues()).toBe(0);
+  });
+});
+
+describe("approval", () => {
+  test.each([
+    ["name", "name = 'Other'"],
+    ["address", "address = 'Elsewhere'"],
+    ["map location", "lat = 7.1"],
+    ["Town", "town_id = (select id from towns where slug = 'colombo')"],
+    ["Booking Number", "booking_number = '+94770000001'"],
+  ])("changing the %s removes it", async (_, change) => {
+    await db.exec(`update venues set ${change}`);
+    expect(await listedVenues()).toBe(0);
+  });
+
+  test("changing the description or shortest booking keeps it", async () => {
+    await db.exec("update venues set description = 'New', min_booking_slots = 3");
+    expect(await listedVenues()).toBe(1);
+  });
+
+  test("an admin can correct the details and approve them in one go", async () => {
+    await db.exec("update venues set approved_at = null");
+    await db.exec("update venues set address = 'Elsewhere', approved_at = now()");
+    expect(await listedVenues()).toBe(1);
+  });
+});
+
+describe("the public page", () => {
+  const isPublic = async () =>
+    (await db.query("select id from venues where first_public_at is not null")).rows.length === 1;
+
+  test("a Venue keeps its page after it stops being listed", async () => {
+    await db.exec("update venues set approved_at = null, is_published = false");
+    expect(await isPublic()).toBe(true);
+  });
+
+  test("a Venue has no page until it is both approved and published", async () => {
+    await db.exec(`
+      insert into venues (id, owner_id, town_id, name, slug, address, lat, lng, booking_number, approved_at)
+      select gen_random_uuid(), owner_id, town_id, 'New', 'new', address, lat, lng, booking_number, now()
+      from venues`);
+    const firstPublic = async () =>
+      (await db.query<{ at: Date | null }>("select first_public_at as at from venues where slug = 'new'"))
+        .rows[0].at;
+    expect(await firstPublic()).toBeNull();
+    await db.exec("update venues set is_published = true where slug = 'new'");
+    expect(await firstPublic()).not.toBeNull();
+  });
+});
+
+describe("places", () => {
+  test("there are 25 Districts, and Balangoda is in Ratnapura", async () => {
+    const { rows } = await db.query<{ n: number }>("select count(*)::int as n from districts");
+    expect(rows[0].n).toBe(25);
+    const town = await db.query(
+      "select d.slug from towns t join districts d on d.id = t.district_id where t.slug = 'balangoda'",
+    );
+    expect(town.rows).toEqual([{ slug: "ratnapura" }]);
   });
 });

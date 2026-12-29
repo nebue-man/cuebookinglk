@@ -8,6 +8,22 @@ A platform for players in Sri Lanka to find nearby billiard venues and book a ta
 A physical place where people play, with an address, opening hours, a public profile and one or more **Tables**. What players search for.
 _Avoid_: Club, shop, owner profile
 
+**Listed Venue**:
+A **Venue** that Players can find on the homepage: it is an **Approved Venue**, its **Owner** has published it, and the Owner's free trial or **Subscription** is current. It can be anywhere in Sri Lanka.
+_Avoid_: Active venue, live venue
+
+**Approved Venue**:
+A **Venue** an admin has checked is real, by a visit or a video call, and whose **Booking Number** has been tested. Only an admin can approve, and approval alone does not list the Venue.
+_Avoid_: Verified venue, published venue
+
+**Town**:
+The city, town or suburb a **Venue** is in, such as Balangoda or Nugegoda. Each Town belongs to one **District**.
+_Avoid_: Area, location
+
+**District**:
+One of Sri Lanka's 25 administrative districts, such as Ratnapura. Colombo is both a District and a Town, so say which one is meant.
+_Avoid_: Area, region, province
+
 **Owner**:
 A person who manages one or more **Venues** on the platform and pays the **Subscription**.
 _Avoid_: Seller, merchant, board owner
@@ -71,9 +87,9 @@ _Avoid_: Missed booking, absence
 ## Business
 
 **Subscription**:
-The monthly fee an **Owner** pays to keep their **Venues** listed on the platform. It starts with a free trial, and when it lapses the Venue is hidden from search.
+The monthly fee an **Owner** pays to keep their **Venues** listed on the platform. It starts with a free trial, and when it lapses the Owner's Venues are no longer **Listed Venues**.
 _Avoid_: Plan, membership, fee
 
 **Launch Area**:
-A town where the platform is live and **Venues** have been signed up and checked in person. At launch: Colombo and Balangoda.
+A town where the platform starts signing up **Venues**: Colombo and Balangoda. It does not limit where a **Listed Venue** can be, and Players never see the term.
 _Avoid_: Region, market, city

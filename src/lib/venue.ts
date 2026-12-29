@@ -13,7 +13,7 @@ export type Venue = {
   name: string;
   address: string;
   description: string;
-  /** International format, "+94…". Null only for the sample Venue, which nobody answers for. */
+  /** International format, "+94…". Null only for the sample Venue, until it is given one. */
   bookingNumber: string | null;
   minBookingSlots: number;
   openingHours: OpeningHours[];

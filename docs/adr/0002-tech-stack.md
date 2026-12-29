@@ -10,7 +10,7 @@ CueBooking.lk is one TypeScript codebase: a Next.js (App Router) app that serves
 - **Confirm/reject links** carry a long random token, and only a hash of it is stored. They work without signing in, because the person holding the Booking Number may not be the Owner. Each link works once, and only while the request is still pending.
 - **Owners** sign in with an emailed magic link (Supabase Auth). We're not using SMS one-time codes because each code costs money.
 - **Players** have no account. A request stores their name and WhatsApp number, and that number is what an Owner's view of past No-shows is grouped by.
-- **Nearby search** uses each Venue's stored latitude and longitude, with distance calculated in SQL. With only two Launch Areas that's enough. PostGIS, which Supabase offers, can come in later if search needs it.
+- **Nearby search** uses each Venue's stored latitude and longitude. The homepage sends every Listed Venue to the browser and works out distances there, so a Player's location never reaches the server. If there are ever too many Venues to send at once, this has to move into SQL, and PostGIS, which Supabase offers, can come in then.
 - **Subscriptions are paid by hand** at launch, by bank transfer or cash. An admin records a `paid_until` date on the Owner. A Venue shows in search while that date (or its free trial) hasn't passed. Online payment, likely through PayHere, can come later.
 
 ## Considered options
