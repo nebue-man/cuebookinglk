@@ -44,7 +44,7 @@ These rules hold even if the app has a bug:
 - **No-shows** can only be marked on confirmed Bookings.
 - **Listing.** `listed_venues` holds only Venues that are approved, published, and inside their Owner's trial or paid period.
 - **Approval covers what was checked.** Changing a Venue's name, address, Town, map location or Booking Number clears `approved_at`, unless the same update sets a new approval.
-- **Public page.** `first_public_at` is stamped the first time a Venue is approved and published together, and it stays.
+- **Public page.** `first_public_at` is stamped the first time a Venue is listed, and it can't be erased.
 - **Phone numbers** must be in international format (`+94…`), so the WhatsApp `wa.me` links work.
 
 All of these are tested against the schema in PGlite (Postgres compiled to WebAssembly) by [`schema.test.ts`](../tests/schema.test.ts). That covers overlapping and adjacent requests, a block clashing with a request, an off-boundary time, a missing phone number, a stale Hold before and after expiry, Holds that are too long or run past the start, the confirm-then-cancel path freeing Slots, a Venue dropping out of the listing when its trial lapses, and every rule about approval.
@@ -85,6 +85,6 @@ These rules need Venue settings or the current time, so the server checks them b
 - **Finding a Venue:** by Town or District, by Game Type, or with "Near me", which puts the closest first with no distance limit. When a place has nothing with the chosen Game Type, the closest Venues that have it are offered.
 - **Location stays on the Player's device:** the homepage sends every Listed Venue to the browser, and filtering and sorting happen there ([`browse.ts`](../src/lib/browse.ts)).
 - **Approval:** an admin visits the Venue in Colombo and Balangoda. Elsewhere it's a video call and a test of the Booking Number.
-- **No longer listed:** the Venue's page stays up without a booking form. Confirmed Bookings stand, and waiting requests can still be answered. A Venue that was never approved and published has no page.
+- **No longer listed:** the Venue's page stays up without a booking form. Bookings stand, and pending Booking Requests can still be answered. A Venue that was never listed has no page.
 - **Sample Venue:** never approved, and shown only by `npm run dev`.
 - **Not at launch:** a map, search by name, reviews, price or free-time filters, other languages.

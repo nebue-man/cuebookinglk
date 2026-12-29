@@ -4,27 +4,27 @@ import { isOpenAt, type OpeningHours } from "./availability";
 import { colomboDate } from "./colombo";
 
 export type Place = { name: string; slug: string };
-export type Location = { lat: number; lng: number };
+export type Coordinates = { lat: number; lng: number };
 
 /** What the homepage knows about a Venue. All of it is public. */
-export type VenueSummary = Location & {
+export type VenueSummary = Coordinates & {
   slug: string;
   name: string;
   town: Place;
   district: Place;
   openingHours: OpeningHours[];
-  /** Of the Tables taking bookings, in alphabetical order. */
-  gameTypes: string[];
-  /** The cheapest Table taking bookings, or null if there is none. */
-  fromPricePerHourLkr: number | null;
+  /** One for each Game Type with a Table taking bookings, in alphabetical order. */
+  games: { gameType: string; fromPricePerHourLkr: number }[];
 };
 
 export type PlaceFilter = { kind: "town" | "district"; slug: string };
 
-export type BrowseFilters = { place?: PlaceFilter; gameType?: string; near?: Location };
+export type BrowseFilters = { place?: PlaceFilter; gameType?: string; near?: Coordinates };
 
 export type FoundVenue = VenueSummary & {
   isOpen: boolean;
+  /** For the Game Type picked, or the cheapest of all. Null if no Table is taking bookings. */
+  fromPricePerHourLkr: number | null;
   /** In a straight line, from the Player or from the place they picked. */
   distanceKm: number | null;
 };
@@ -38,18 +38,23 @@ export function browseVenues({ venues, now, filters }: Input): {
 } {
   const { place, gameType, near } = filters;
   const inPlace = venues.filter((venue) => !place || venue[place.kind].slug === place.slug);
-  const hasGameType = (venue: VenueSummary) => !gameType || venue.gameTypes.includes(gameType);
+  const pricesOf = (venue: VenueSummary) =>
+    venue.games
+      .filter((game) => !gameType || game.gameType === gameType)
+      .map((game) => game.fromPricePerHourLkr);
+  const hasGameType = (venue: VenueSummary) => !gameType || pricesOf(venue).length > 0;
 
-  const found = (list: VenueSummary[], from?: Location): FoundVenue[] =>
+  const describeAll = (list: VenueSummary[], from?: Coordinates): FoundVenue[] =>
     list.map((venue) => ({
       ...venue,
       isOpen: isOpenAt(venue.openingHours, now),
+      fromPricePerHourLkr: pricesOf(venue).length > 0 ? Math.min(...pricesOf(venue)) : null,
       distanceKm: from ? distanceKm(from, venue) : null,
     }));
 
-  const matches = found(inPlace.filter(hasGameType), near);
+  const matches = describeAll(inPlace.filter(hasGameType), near);
   if (matches.length === 0 && inPlace.length > 0) {
-    const elsewhere = found(venues.filter(hasGameType), middleOf(inPlace));
+    const elsewhere = describeAll(venues.filter(hasGameType), middleOf(inPlace));
     return { venues: [], alternatives: elsewhere.sort(byDistance) };
   }
   return { venues: matches.sort(near ? byDistance : openThenShuffled(now)), alternatives: [] };
@@ -88,8 +93,8 @@ function hash(text: string): number {
   return (h ^ (h >>> 16)) >>> 0;
 }
 
-function middleOf(venues: Location[]): Location {
-  const mean = (pick: (v: Location) => number) =>
+function middleOf(venues: Coordinates[]): Coordinates {
+  const mean = (pick: (v: Coordinates) => number) =>
     venues.reduce((sum, v) => sum + pick(v), 0) / venues.length;
   return { lat: mean((v) => v.lat), lng: mean((v) => v.lng) };
 }
@@ -97,7 +102,7 @@ function middleOf(venues: Location[]): Location {
 const EARTH_RADIUS_KM = 6371;
 
 /** Along the Earth's surface in a straight line (the haversine formula). */
-function distanceKm(a: Location, b: Location): number {
+function distanceKm(a: Coordinates, b: Coordinates): number {
   const radians = (degrees: number) => (degrees * Math.PI) / 180;
   const h =
     Math.sin(radians(b.lat - a.lat) / 2) ** 2 +

@@ -275,6 +275,24 @@ describe("the public page", () => {
     expect(await isPublic()).toBe(true);
   });
 
+  test("the date it went public can't be erased", async () => {
+    await db.exec("update venues set is_published = false, first_public_at = null");
+    expect(await isPublic()).toBe(true);
+  });
+
+  test("a Venue whose Owner's trial had lapsed gets a page only once the Owner pays", async () => {
+    await db.exec(`
+      update owners set trial_ends_at = current_date - 2;
+      insert into venues (owner_id, town_id, name, slug, address, lat, lng, booking_number, is_published, approved_at)
+      select owner_id, town_id, 'Late', 'late', address, lat, lng, booking_number, true, now() from venues`);
+    const hasPage = async () =>
+      (await db.query("select id from venues where slug = 'late' and first_public_at is not null"))
+        .rows.length === 1;
+    expect(await hasPage()).toBe(false);
+    await db.exec("update owners set paid_until = current_date + 30");
+    expect(await hasPage()).toBe(true);
+  });
+
   test("a Venue has no page until it is both approved and published", async () => {
     await db.exec(`
       insert into venues (id, owner_id, town_id, name, slug, address, lat, lng, booking_number, approved_at)

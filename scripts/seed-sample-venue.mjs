@@ -3,6 +3,7 @@
 // when SAMPLE_BOOKING_NUMBER is filled in. Run: node scripts/seed-sample-venue.mjs
 //
 // To remove them, delete the venues row first, then the auth.users row.
+import { PLACEHOLDER_NUMBER, SAMPLE_SLUG } from "../src/lib/sample.ts";
 import { connect } from "./connect.mjs";
 
 const sql = connect(); // Also loads .env.local.
@@ -10,8 +11,6 @@ const sql = connect(); // Also loads .env.local.
 const OWNER = "5a3b1e00-0000-4000-8000-000000000001";
 const VENUE = "5a3b1e00-0000-4000-8000-000000000002";
 const EMAIL = "sample-owner@example.com"; // example.com receives no mail, so nobody can sign in.
-// No country has the code +999, so this can't reach a real person.
-const PLACEHOLDER_NUMBER = "+99900000000";
 
 const bookingNumber = process.env.SAMPLE_BOOKING_NUMBER?.trim() || null;
 if (bookingNumber && !/^\+[1-9][0-9]{7,14}$/.test(bookingNumber)) {
@@ -46,7 +45,7 @@ try {
     const added = await tx`
       insert into venues (id, owner_id, town_id, name, slug, address, lat, lng,
         booking_number, min_booking_slots, description, is_published)
-      select ${VENUE}, ${OWNER}, id, 'Sample Cue Room', 'sample-cue-room',
+      select ${VENUE}, ${OWNER}, id, 'Sample Cue Room', ${SAMPLE_SLUG},
         '1 Example Road, Colombo', 6.9271, 79.8612, ${bookingNumber ?? PLACEHOLDER_NUMBER}, 2,
         'Two snooker tables and a pool table, open until 2 am every day.', false
       from towns where slug = 'colombo'

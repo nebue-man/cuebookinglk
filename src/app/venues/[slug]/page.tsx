@@ -11,8 +11,9 @@ import {
   formatSlotCount,
   formatWeekday,
 } from "@/lib/format";
+import { SAMPLE_SLUG } from "@/lib/sample";
 import type { Venue } from "@/lib/venue";
-import { getClaims, getVenue, SAMPLE_SLUG } from "@/lib/venues";
+import { getClaims, getVenue } from "@/lib/venues";
 import { requestBooking } from "./actions";
 import { BookingPicker } from "./booking-picker";
 

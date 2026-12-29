@@ -2,13 +2,14 @@
 
 Find a billiard venue in Sri Lanka and book a table, confirmed over WhatsApp.
 
-The homepage lists every Venue, with filters for Town, District, Game Type and "Near me". A Venue's page shows its free Slots and writes a booking request to send on WhatsApp. Requests aren't saved yet.
+The homepage shows every Listed Venue, with filters for Town, District, Game Type and "Near me". A Venue's page shows its free Slots and writes a booking request to send on WhatsApp. Requests aren't saved yet.
 
 It needs a Supabase database. Put its Transaction pooler address in `.env.local` as `DATABASE_URL`, with any symbols in the password percent-encoded. For a new database, run each file in `db/migrations` in order, then add the sample Venue:
 
 ```sh
 node scripts/run-migration.mjs db/migrations/001_initial.sql
 node scripts/run-migration.mjs db/migrations/002_towns_and_approval.sql
+node scripts/run-migration.mjs db/migrations/003_first_public_at.sql
 node scripts/seed-sample-venue.mjs
 ```
 

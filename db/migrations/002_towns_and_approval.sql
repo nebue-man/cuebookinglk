@@ -36,7 +36,7 @@ drop view listed_venues;
 alter table venues
   add column town_id integer references towns (id),
   add column approved_at timestamptz,      -- set by an admin once the Venue is checked
-  add column first_public_at timestamptz;  -- first time approved and published together; its page exists from then on
+  add column first_public_at timestamptz;  -- when it was first listed; its page exists from then on
 
 update venues v
    set town_id = t.id

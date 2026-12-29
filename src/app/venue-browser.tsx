@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   browseVenues,
   listPlaces,
+  type Coordinates,
   type FoundVenue,
-  type Location,
   type Place,
   type PlaceFilter,
   type VenueSummary,
@@ -23,12 +23,12 @@ const LOCATION_REFUSED = "Location is turned off for this site. Pick a town or d
 export function VenueBrowser({ venues, now }: Props) {
   const params = useSearchParams();
   // Only kept while the page is open, and never sent to the server.
-  const [near, setNear] = useState<Location | null>(null);
+  const [near, setNear] = useState<Coordinates | null>(null);
   const [isLocating, setIsLocating] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
 
   const districts = listPlaces(venues);
-  const gameTypes = [...new Set(venues.flatMap((venue) => venue.gameTypes))].sort();
+  const gameTypes = [...new Set(venues.flatMap((venue) => venue.games.map((game) => game.gameType)))].sort();
 
   // A link can name a place or Game Type that no longer has a Venue. Those are ignored.
   const picked = near ? null : findPlace(districts, params);
@@ -49,8 +49,17 @@ export function VenueBrowser({ venues, now }: Props) {
     window.history.replaceState(null, "", next.size > 0 ? `/?${next}` : "/");
   }
 
+  // Goes up when a location stops being wanted, so that one arriving late is ignored.
+  const locationRequest = useRef(0);
+  function stopLocating() {
+    locationRequest.current++;
+    setIsLocating(false);
+  }
+  useEffect(() => stopLocating, []); // On leaving the page.
+
   function pickPlace(value: string) {
-    const [kind, slug] = value.split(":");
+    const [kind, slug] = value.split(":"); // No slug means all of Sri Lanka.
+    stopLocating();
     setNear(null);
     setLocationError(null);
     setParams({ town: null, district: null, ...(slug && { [kind]: slug }) });
@@ -60,14 +69,17 @@ export function VenueBrowser({ venues, now }: Props) {
     setLocationError(null);
     if (near) return setNear(null);
     if (!navigator.geolocation) return setLocationError(LOCATION_FAILED);
+    const request = ++locationRequest.current;
     setIsLocating(true);
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
+        if (request !== locationRequest.current) return;
         setIsLocating(false);
         setNear({ lat: coords.latitude, lng: coords.longitude });
         setParams({ town: null, district: null });
       },
       (error) => {
+        if (request !== locationRequest.current) return;
         setIsLocating(false);
         const isRefused = error.code === error.PERMISSION_DENIED;
         setLocationError(isRefused ? LOCATION_REFUSED : LOCATION_FAILED);
@@ -129,7 +141,7 @@ export function VenueBrowser({ venues, now }: Props) {
         {found.length > 0 ? count + where : nothing}
       </h2>
       {found.length > 0 ? (
-        <VenueList venues={found} />
+        <VenueList venues={found} gameType={gameType} />
       ) : (
         <>
           <button
@@ -142,7 +154,7 @@ export function VenueBrowser({ venues, now }: Props) {
           <h3 className="mt-6 text-lg font-semibold">
             Closest venues with {gameType?.toLowerCase()}
           </h3>
-          <VenueList venues={alternatives} from={picked?.label} />
+          <VenueList venues={alternatives} gameType={gameType} from={picked?.label} />
         </>
       )}
     </>
@@ -185,13 +197,20 @@ function Select({ label, value, onChange, children }: SelectProps) {
   );
 }
 
-/** `from` names the place distances are measured from, when it isn't the Player. */
-function VenueList({ venues, from }: { venues: FoundVenue[]; from?: string }) {
+type VenueListProps = {
+  venues: FoundVenue[];
+  /** The one picked. The price shown is for this game. */
+  gameType?: string;
+  /** The place distances are measured from, when it isn't the Player. */
+  from?: string;
+};
+
+function VenueList({ venues, gameType, from }: VenueListProps) {
   return (
     <ul className="mt-4 grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
       {venues.map((venue) => (
         <li key={venue.slug} className="group relative">
-          <TableDrawing isSnooker={venue.gameTypes.includes("Snooker")} />
+          <TableDrawing isSnooker={venue.games.some((game) => game.gameType === "Snooker")} />
           <div className="mt-3 flex items-baseline justify-between gap-3">
             <h3 className="text-lg font-semibold">
               <Link
@@ -214,7 +233,8 @@ function VenueList({ venues, from }: { venues: FoundVenue[]; from?: string }) {
             <p className="mt-1">No tables taking bookings right now</p>
           ) : (
             <p className="mt-1">
-              {venue.gameTypes.join(", ")}, from {formatRupees(venue.fromPricePerHourLkr)} an hour
+              {gameType ?? venue.games.map((game) => game.gameType).join(", ")}, from{" "}
+              {formatRupees(venue.fromPricePerHourLkr)} an hour
             </p>
           )}
         </li>

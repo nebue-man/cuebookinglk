@@ -15,13 +15,17 @@ function venue(slug: string, options: Partial<VenueSummary> = {}): VenueSummary 
     lat: 6.9271,
     lng: 79.8612,
     openingHours: allWeek("10:00", "22:00"),
-    gameTypes: ["Snooker"],
-    fromPricePerHourLkr: 1000,
+    games: [{ gameType: "Snooker", fromPricePerHourLkr: 1200 }],
     ...options,
   };
 }
 
-const city = venue("city", { gameTypes: ["Pool", "Snooker"] });
+const city = venue("city", {
+  games: [
+    { gameType: "Pool", fromPricePerHourLkr: 800 },
+    { gameType: "Snooker", fromPricePerHourLkr: 1200 },
+  ],
+});
 const nugegoda = venue("nugegoda", {
   town: { name: "Nugegoda", slug: "nugegoda" },
   lat: 6.8649,
@@ -32,7 +36,7 @@ const balangoda = venue("balangoda", {
   district: ratnapura,
   lat: 6.6472,
   lng: 80.7046,
-  gameTypes: ["Pool"],
+  games: [{ gameType: "Pool", fromPricePerHourLkr: 600 }],
 });
 const venues = [city, nugegoda, balangoda];
 
@@ -73,6 +77,23 @@ describe("filtering", () => {
 
   test("a Game Type keeps Venues that have it among others", () => {
     expect(slugs(browse({ gameType: "Pool" }).venues).sort()).toEqual(["balangoda", "city"]);
+  });
+});
+
+describe("the price shown", () => {
+  const priceOf = (filters: BrowseFilters, list = [city]) =>
+    browse(filters, { venues: list }).venues[0].fromPricePerHourLkr;
+
+  test("is the cheapest of all games when none is picked", () => {
+    expect(priceOf({})).toBe(800);
+  });
+
+  test("is for the Game Type picked, not a cheaper one", () => {
+    expect(priceOf({ gameType: "Snooker" })).toBe(1200);
+  });
+
+  test("is left out when no Table is taking bookings", () => {
+    expect(priceOf({}, [venue("empty", { games: [] })])).toBeNull();
   });
 });
 
