@@ -68,7 +68,7 @@ async function VenueProfile({ params, searchParams }: Props) {
         {venue.slug === SAMPLE_SLUG && (
           <p className="bg-baize-deep">
             <span className="mx-auto block max-w-5xl px-5 py-2.5 text-sm">
-              This is a sample venue. You can try a booking request, but nothing is saved.
+              This is a sample venue. You can try a booking request, but there is no real table.
             </span>
           </p>
         )}

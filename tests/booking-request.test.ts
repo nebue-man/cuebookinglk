@@ -38,6 +38,7 @@ function prepare(
     venue: { ...venue, bookingNumber: options.bookingNumber ?? null },
     claims: options.claims ?? [],
     now: colombo(now),
+    link: "https://example.com/requests/abc",
     request: {
       date: options.date ?? "2027-01-01",
       tableId: options.tableId ?? "t1",
@@ -56,7 +57,7 @@ function messageOf(result: ReturnType<typeof prepare>) {
 const errorsOf = (result: ReturnType<typeof prepare>) => (result.ok ? {} : result.errors);
 
 describe("the WhatsApp message", () => {
-  test("says which Table, when, how much and who", () => {
+  test("says which Table, when, how much, who, and where to answer", () => {
     const result = prepare();
     expect(messageOf(result)).toBe(
       [
@@ -68,10 +69,26 @@ describe("the WhatsApp message", () => {
         "Name: Nimal Perera",
         "WhatsApp: +94770000000",
         "",
+        "Please confirm or reject by 8:30 am:",
+        "https://example.com/requests/abc",
+        "",
         "Sent from CueBooking.lk",
       ].join("\n"),
     );
     expect(result).toMatchObject({ message: messageOf(result) });
+  });
+
+  test("comes with the tidied details to save, and when the Hold ends", () => {
+    expect(prepare({ name: " Nimal  Perera\u0000" })).toMatchObject({
+      heldUntil: colombo("2027-01-01T08:30"),
+      request: {
+        tableId: "t1",
+        startsAt: colombo("2027-01-01T19:00"),
+        endsAt: colombo("2027-01-01T20:30"),
+        playerName: "Nimal Perera",
+        playerWhatsapp: "+94770000000",
+      },
+    });
   });
 
   test("gives the calendar date after midnight, and the night it belongs to", () => {

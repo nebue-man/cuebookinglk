@@ -3,6 +3,7 @@ import { cache } from "react";
 import type { Claim } from "./availability";
 import type { VenueSummary } from "./browse";
 import { db } from "./db";
+import { hashToken } from "./requests";
 import { PLACEHOLDER_NUMBER, SAMPLE_SLUG } from "./sample";
 import type { Venue } from "./venue";
 
@@ -53,8 +54,15 @@ export const getVenue = cache(
   },
 );
 
-/** What takes a Venue's Slots, from last night to the end of the booking window. */
-export async function getClaims(slug: string, now: Date): Promise<Claim[]> {
+/**
+ * What takes a Venue's Slots, from last night to the end of the booking window.
+ * Leaves out the pending request with the token `except`, which is about to be replaced.
+ */
+export async function getClaims(
+  slug: string,
+  now: Date,
+  except: string | null = null,
+): Promise<Claim[]> {
   const sql = db();
   return sql<Claim[]>`
     select c.table_id as "tableId", c.status, lower(c.during) as "startsAt",
@@ -64,6 +72,7 @@ export async function getClaims(slug: string, now: Date): Promise<Claim[]> {
     join venues v on v.id = b.venue_id
     where v.slug = ${slug}
       and c.status in ('pending', 'confirmed', 'blocked')
+      ${except ? sql`and not (c.status = 'pending' and c.response_token_hash = ${hashToken(except)})` : sql``}
       and c.during && tstzrange(${now}::timestamptz - interval '2 days',
                                 ${now}::timestamptz + interval '17 days')`;
 }

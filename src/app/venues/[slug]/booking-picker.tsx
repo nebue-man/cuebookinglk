@@ -5,9 +5,9 @@ import { useEffect, useRef, useState, useTransition, type SubmitEvent } from "re
 import { SLOT_MS, type Slot } from "@/lib/availability";
 import type {
   BookingRequestInput,
-  ReadyMessage,
   RequestErrors,
   RequestResult,
+  SentRequest,
 } from "@/lib/booking-request";
 import { colomboTime } from "@/lib/colombo";
 import { formatPrice, formatRupees, formatSlotCount, formatTime } from "@/lib/format";
@@ -21,7 +21,10 @@ type Props = {
   date: string;
   minBookingSlots: number;
   tables: TableWithSlots[];
-  requestBooking: (input: Record<keyof BookingRequestInput, string>) => Promise<RequestResult>;
+  requestBooking: (
+    input: Record<keyof BookingRequestInput, string>,
+    replaces: string | null,
+  ) => Promise<RequestResult>;
 };
 
 export function BookingPicker({ date, minBookingSlots, tables, requestBooking }: Props) {
@@ -30,7 +33,10 @@ export function BookingPicker({ date, minBookingSlots, tables, requestBooking }:
   const [player, setPlayer] = usePlayerDetails();
   const [notice, setNotice] = useState<{ tableId: string; text: string } | null>(null);
   const [errors, setErrors] = useState<RequestErrors>({});
-  const [ready, setReady] = useState<ReadyMessage | null>(null);
+  const [ready, setReady] = useState<SentRequest | null>(null);
+  // The saved request that the next one takes the place of. Once the Player has opened WhatsApp
+  // the Venue may have it, so it stands unless they choose to change it.
+  const [replaces, setReplaces] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   function tap(table: TableWithSlots, at: number) {
@@ -43,14 +49,15 @@ export function BookingPicker({ date, minBookingSlots, tables, requestBooking }:
 
   function submit(startsAt: Date, endsAt: Date, tableId: string) {
     startTransition(async () => {
-      const result = await requestBooking({
+      const input = {
         date,
         tableId,
         startsAt: startsAt.toISOString(),
         endsAt: endsAt.toISOString(),
         playerName: player.name,
         playerWhatsapp: player.whatsapp,
-      }).catch(() => null);
+      };
+      const result = await requestBooking(input, replaces).catch(() => null);
 
       setNotice(null);
       if (!result) {
@@ -60,6 +67,7 @@ export function BookingPicker({ date, minBookingSlots, tables, requestBooking }:
       } else if (result.ok) {
         setErrors({});
         setReady(result);
+        setReplaces(result.token);
       } else {
         setErrors(result.errors);
         if (result.errors.time) {
@@ -91,7 +99,11 @@ export function BookingPicker({ date, minBookingSlots, tables, requestBooking }:
               onPlayerChange={setPlayer}
               errors={errors}
               ready={ready}
-              onChangeDetails={() => setReady(null)}
+              onOpenWhatsapp={() => setReplaces(null)}
+              onChangeDetails={() => {
+                setReplaces(ready?.token ?? null);
+                setReady(null);
+              }}
               isPending={isPending}
               onSubmit={submit}
             />
@@ -179,7 +191,8 @@ type RequestPanelProps = {
   player: PlayerDetails;
   onPlayerChange: (player: PlayerDetails) => void;
   errors: RequestErrors;
-  ready: ReadyMessage | null;
+  ready: SentRequest | null;
+  onOpenWhatsapp: () => void;
   onChangeDetails: () => void;
   isPending: boolean;
   onSubmit: (startsAt: Date, endsAt: Date, tableId: string) => void;
@@ -231,17 +244,31 @@ function RequestPanel(props: RequestPanelProps) {
         {ready ? (
           <div>
             <h4 ref={readyRef} tabIndex={-1} className="font-semibold outline-none">
-              Your message is ready
+              Now send your request
             </h4>
             <p className="mt-1 text-muted">
-              Send it on WhatsApp. The table is yours only once the venue replies to confirm.
+              We’re holding this time until {formatTime(ready.heldUntil)}. Send the message on
+              WhatsApp so the venue can answer. The table is yours only once the venue confirms.
             </p>
-            <p className="mt-3 rounded-md bg-white p-4 text-sm wrap-break-word whitespace-pre-line">
+            <p className="mt-3 rounded-md bg-white p-4 text-sm wrap-anywhere whitespace-pre-line">
               {ready.message}
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
-              <a href={ready.whatsappUrl} target="_blank" rel="noreferrer" className={PRIMARY}>
+              <a
+                href={ready.whatsappUrl}
+                target="_blank"
+                rel="noreferrer"
+                onClick={props.onOpenWhatsapp}
+                className={PRIMARY}
+              >
                 Open WhatsApp
+              </a>
+              <a
+                href={`/requests/${ready.token}`}
+                target="_blank"
+                className="inline-flex min-h-11 items-center font-medium text-baize underline underline-offset-4"
+              >
+                See the venue’s answer
               </a>
               <button
                 type="button"
@@ -276,7 +303,7 @@ function RequestPanel(props: RequestPanelProps) {
               />
             </div>
             <button type="submit" disabled={isPending} className={`${PRIMARY} justify-self-start`}>
-              {isPending ? "Checking…" : "Write my request"}
+              {isPending ? "Holding the time…" : "Hold this time"}
             </button>
           </form>
         )}

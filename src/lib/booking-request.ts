@@ -22,18 +22,34 @@ export type BookingRequestInput = {
 
 export type RequestErrors = { time?: string; playerName?: string; playerWhatsapp?: string };
 
-export type ReadyMessage = { whatsappUrl: string; message: string };
+/** A request that passed every check, tidied up and ready to save. */
+export type CheckedRequest = Omit<BookingRequestInput, "date">;
 
-export type RequestResult =
-  | ({ ok: true } & ReadyMessage)
-  | { ok: false; errors: RequestErrors };
+type ReadyMessage = {
+  whatsappUrl: string;
+  message: string;
+  /** When the Hold ends. */
+  heldUntil: Date;
+};
+
+type Refusal = { ok: false; errors: RequestErrors };
+type PreparedRequest = ({ ok: true; request: CheckedRequest } & ReadyMessage) | Refusal;
+
+/** What the Player gets back once the request is saved. `token` is the secret in its link. */
+export type SentRequest = ReadyMessage & { token: string };
+export type RequestResult = ({ ok: true } & SentRequest) | Refusal;
 
 type Input = { venue: Venue; claims: Claim[]; now: Date; request: BookingRequestInput };
 
 const MAX_NAME_LENGTH = 60;
+const HOLD_MS = 30 * 60_000;
 
-/** Checks a Player's request and writes the WhatsApp message for it. Saves nothing. */
-export function prepareBookingRequest({ venue, claims, now, request }: Input): RequestResult {
+/**
+ * Checks a Player's request and writes the WhatsApp message for it. Saves nothing.
+ * `link` is where the Venue will confirm or reject it.
+ */
+export function prepareBookingRequest(input: Input & { link: string }): PreparedRequest {
+  const { venue, claims, now, request, link } = input;
   const errors: RequestErrors = {};
 
   const table = venue.tables.find((t) => t.id === request.tableId);
@@ -44,7 +60,7 @@ export function prepareBookingRequest({ venue, claims, now, request }: Input): R
     errors.time = `The shortest booking here is ${formatSlotCount(venue.minBookingSlots)}.`;
   }
 
-  const playerName = request.playerName.toWellFormed().trim().replace(/\s+/g, " ");
+  const playerName = request.playerName.toWellFormed().replace(/[\s\p{Cc}]+/gu, " ").trim();
   if (!/[\p{L}\p{N}]/u.test(playerName)) errors.playerName = "Enter your name.";
   else if (playerName.length > MAX_NAME_LENGTH) {
     errors.playerName = `Use a name of up to ${MAX_NAME_LENGTH} characters.`;
@@ -55,10 +71,22 @@ export function prepareBookingRequest({ venue, claims, now, request }: Input): R
 
   if (!table || !playerWhatsapp || Object.keys(errors).length > 0) return { ok: false, errors };
 
-  const message = writeMessage(venue, table, slotCount, { ...request, playerName, playerWhatsapp });
+  const { tableId, startsAt, endsAt } = request;
+  const checked = { tableId, startsAt, endsAt, playerName, playerWhatsapp };
+  const heldUntil = new Date(Math.min(now.getTime() + HOLD_MS, startsAt.getTime()));
+  const message = [
+    ...describeRequest(venue, table, slotCount, { ...checked, date: request.date }),
+    "",
+    `Please confirm or reject by ${formatTime(heldUntil)}:`,
+    link,
+    "",
+    "Sent from CueBooking.lk",
+  ].join("\n");
   const chat = venue.bookingNumber?.slice(1) ?? "";
   return {
     ok: true,
+    request: checked,
+    heldUntil,
     message,
     whatsappUrl: `https://wa.me/${chat}?text=${encodeURIComponent(message)}`,
   };
@@ -93,7 +121,12 @@ function toInternational(input: string): string | null {
   return /^\+(?!94)[1-9]\d{7,14}$/.test(number) ? number : null;
 }
 
-function writeMessage(venue: Venue, table: Table, slotCount: number, request: BookingRequestInput) {
+function describeRequest(
+  venue: Venue,
+  table: Table,
+  slotCount: number,
+  request: BookingRequestInput,
+): string[] {
   const { date, startsAt, endsAt, playerName, playerWhatsapp } = request;
   const startDate = colomboDate(startsAt.getTime());
   const night = startDate === date ? "" : ` (${formatLongWeekday(date)} night)`;
@@ -105,7 +138,5 @@ function writeMessage(venue: Venue, table: Table, slotCount: number, request: Bo
     `Length: ${formatSlotCount(slotCount)}, ${formatPrice(table.pricePerHourLkr, slotCount)}`,
     `Name: ${playerName}`,
     `WhatsApp: ${playerWhatsapp}`,
-    "",
-    "Sent from CueBooking.lk",
-  ].join("\n");
+  ];
 }

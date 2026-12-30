@@ -32,6 +32,10 @@ _Avoid_: Seller, merchant, board owner
 The WhatsApp number a **Venue** receives **Booking Requests** on. It may belong to a manager rather than the **Owner**.
 _Avoid_: Owner phone, contact number
 
+**Venue PIN**:
+The 6-digit secret that lets whoever holds the **Booking Number** confirm or reject **Booking Requests** from a link. An admin gives each **Venue** its own, and **Players** must never have it.
+_Avoid_: Password, code
+
 **Player**:
 A person who requests a booking, identified by name and WhatsApp number. Does not need an account.
 _Avoid_: User, customer, guest
@@ -61,7 +65,7 @@ The temporary block a pending **Booking Request** places on its **Slots**, so no
 _Avoid_: Lock, reservation
 
 **Expired Request**:
-A **Booking Request** whose **Hold** ran out before the **Venue** confirmed or rejected it. Its **Slots** become available again.
+A **Booking Request** whose **Hold** ran out before the **Venue** confirmed or rejected it, or that the **Player** replaced with a changed one. Its **Slots** become available again.
 _Avoid_: Timed out, cancelled
 
 **Booking**:

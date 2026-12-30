@@ -9,6 +9,7 @@ erDiagram
   owners ||--o{ venues : "manages"
   venues ||--o{ opening_hours : "open during"
   venues ||--o{ venue_photos : "shows"
+  venues ||--o| venue_pins : "answers with"
   venues ||--o{ tables : "has"
   game_types ||--o{ tables : "is for"
   tables ||--o{ table_claims : "taken by"
@@ -21,6 +22,7 @@ erDiagram
 | Approved Venue | `venues.approved_at` is set |
 | Listed Venue | A row in the `listed_venues` view |
 | Booking Number | `venues.booking_number` |
+| Venue PIN | `venue_pins.pin_hash`, a salted hash. The PIN itself isn't stored |
 | Player | No table. Each request stores `player_name` and `player_whatsapp` |
 | Slot | No table. A 30-minute step inside `table_claims.during` |
 | Booking Request, Hold, Expired Request, Booking | One `table_claims` row moving through `pending` → `confirmed` / `rejected` / `expired`. While it's `pending`, the row is the Hold, and `expires_at` is when the Hold ends |
@@ -59,6 +61,8 @@ These rules need Venue settings or the current time, so the server checks them b
 - The Table is active and the Venue appears in `listed_venues`.
 - New requests get `expires_at = least(now() + 30 minutes, start of the booking)`.
 - Confirm and reject only succeed while the row is `pending` and `expires_at` is still in the future, in one `update … where`.
+- Confirm and reject also need the Venue PIN to have been entered on that phone. `count_pin_attempt` stops all guessing at a Venue for 15 minutes after ten wrong PINs in a row. Phones that already know the PIN aren't affected. A new PIN makes every phone ask again.
+- When a Player changes a request, the old one becomes `expired` in the same transaction that saves the new one.
 - Cancel only succeeds on a `confirmed` row, and only from the Owner's dashboard. It sets `status = 'cancelled'` and `cancelled_at = now()`.
 - Availability reads treat a `pending` row whose `expires_at` has passed as free, so they stay correct between sweeps.
 - When an Owner looks at a Booking Request, the dashboard shows how many No-shows that number has had, counted across `table_claims`. Nothing is blocked automatically.
@@ -88,3 +92,7 @@ These rules need Venue settings or the current time, so the server checks them b
 - **No longer listed:** the Venue's page stays up without a booking form. Bookings stand, and pending Booking Requests can still be answered. A Venue that was never listed has no page.
 - **Sample Venue:** never approved, and shown only by `npm run dev`.
 - **Not at launch:** a map, search by name, reviews, price or free-time filters, other languages.
+
+## Decided (30 Dec 2026)
+
+- **Venue PIN:** answering from a link needs the Venue's 6-digit PIN, once per phone, because the Player can see the link too. An admin sets it with `scripts/set-venue-pin.mjs`.

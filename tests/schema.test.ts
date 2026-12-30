@@ -216,6 +216,38 @@ describe("expiry", () => {
   });
 });
 
+describe("guessing a Venue's PIN", () => {
+  beforeEach(() => db.query("insert into venue_pins (venue_id, pin_hash) values ($1, 'hash')", [VENUE]));
+
+  /** What each of `times` guesses in a row gets back. */
+  async function guess(times: number) {
+    const answers: (string | null)[] = [];
+    for (let i = 0; i < times; i++) {
+      const { rows } = await db.query<{ hash: string | null }>(
+        "select count_pin_attempt($1) as hash",
+        [VENUE],
+      );
+      answers.push(rows[0].hash);
+    }
+    return answers;
+  }
+
+  test("stops after ten wrong guesses in a row", async () => {
+    expect(await guess(11)).toEqual([...Array(10).fill("hash"), null]);
+  });
+
+  test("starts over once the 15 minutes are up", async () => {
+    await guess(10);
+    await db.exec("update venue_pins set locked_until = locked_until - interval '15 minutes'");
+    expect(await guess(11)).toEqual([...Array(10).fill("hash"), null]);
+  });
+
+  test("gets nothing at a Venue without a PIN", async () => {
+    await db.exec("delete from venue_pins");
+    expect(await guess(1)).toEqual([null]);
+  });
+});
+
 describe("listing", () => {
   test("a published Venue is listed during its Owner's trial", async () => {
     expect(await listedVenues()).toBe(1);
