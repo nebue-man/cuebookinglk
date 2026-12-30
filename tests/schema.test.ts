@@ -248,6 +248,68 @@ describe("guessing a Venue's PIN", () => {
   });
 });
 
+describe("how many requests one person can have waiting", () => {
+  /** Adds `count` requests, an hour each, from the hour `from`. */
+  async function waiting(count: number, from: number, whatsapp: string, ip: string | null = null) {
+    for (let i = 0; i < count; i++) {
+      const id = await request(at(from + i), at(from + i + 1), { whatsapp: `'${whatsapp}'` });
+      if (ip) await update(id, `player_ip = '${ip}'`);
+    }
+  }
+  async function limitFor(whatsapp: string, ip: string | null = null) {
+    const { rows } = await db.query<{ reached: string | null }>(
+      "select request_limit_reached($1, $2::inet) as reached",
+      [whatsapp, ip],
+    );
+    return rows[0].reached;
+  }
+  const NIMAL = "+94770000001";
+  const OTHER = "+94770000002";
+
+  test("a third request is fine and a fourth isn't", async () => {
+    await waiting(2, 40, NIMAL);
+    expect(await limitFor(NIMAL)).toBeNull();
+    await waiting(1, 42, NIMAL);
+    expect(await limitFor(NIMAL)).toBe("number");
+    expect(await limitFor(OTHER)).toBeNull();
+  });
+
+  test("answered requests don't count", async () => {
+    await waiting(3, 40, NIMAL);
+    await db.exec("update table_claims set status = 'confirmed', responded_at = now()");
+    expect(await limitFor(NIMAL)).toBeNull();
+  });
+
+  test("requests whose Hold ran out don't count", async () => {
+    await waiting(3, 40, NIMAL);
+    await db.exec(
+      "update table_claims set created_at = now() - interval '1 hour', expires_at = now() - interval '30 minutes'",
+    );
+    expect(await limitFor(NIMAL)).toBeNull();
+  });
+
+  test("changing the number doesn't get past ten from one connection", async () => {
+    await waiting(9, 40, OTHER, "192.0.2.1");
+    expect(await limitFor(NIMAL, "192.0.2.1")).toBeNull();
+    await waiting(1, 49, OTHER, "192.0.2.1");
+    expect(await limitFor(NIMAL, "192.0.2.1")).toBe("connection");
+    expect(await limitFor(NIMAL, "192.0.2.2")).toBeNull();
+  });
+
+  test("IPv6 addresses from the same home count as one connection", async () => {
+    await waiting(10, 40, OTHER, "2001:db8:0:1::5");
+    expect(await limitFor(NIMAL, "2001:db8:0:1:aaaa::9")).toBe("connection");
+    expect(await limitFor(NIMAL, "2001:db8:0:2::5")).toBeNull();
+  });
+
+  test("the address is forgotten once the request is answered", async () => {
+    await waiting(1, 40, NIMAL, "192.0.2.1");
+    await db.exec("update table_claims set status = 'rejected', responded_at = now()");
+    const { rows } = await db.query("select player_ip from table_claims");
+    expect(rows).toEqual([{ player_ip: null }]);
+  });
+});
+
 describe("listing", () => {
   test("a published Venue is listed during its Owner's trial", async () => {
     expect(await listedVenues()).toBe(1);

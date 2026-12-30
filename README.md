@@ -11,6 +11,7 @@ node scripts/run-migration.mjs db/migrations/001_initial.sql
 node scripts/run-migration.mjs db/migrations/002_towns_and_approval.sql
 node scripts/run-migration.mjs db/migrations/003_first_public_at.sql
 node scripts/run-migration.mjs db/migrations/004_venue_pins.sql
+node scripts/run-migration.mjs db/migrations/005_request_limits.sql
 node scripts/seed-sample-venue.mjs
 node scripts/set-venue-pin.mjs sample-cue-room
 ```

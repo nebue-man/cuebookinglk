@@ -62,6 +62,7 @@ These rules need Venue settings or the current time, so the server checks them b
 - New requests get `expires_at = least(now() + 30 minutes, start of the booking)`.
 - Confirm and reject only succeed while the row is `pending` and `expires_at` is still in the future, in one `update … where`.
 - Confirm and reject also need the Venue PIN to have been entered on that phone. `count_pin_attempt` stops all guessing at a Venue for 15 minutes after ten wrong PINs in a row. Phones that already know the PIN aren't affected. A new PIN makes every phone ask again.
+- One WhatsApp number can have 3 requests waiting at once, and one internet connection 10, across all Venues. `request_limit_reached` counts them in the transaction that saves the request. Requests that were answered or ran out don't count.
 - When a Player changes a request, the old one becomes `expired` in the same transaction that saves the new one.
 - Cancel only succeeds on a `confirmed` row, and only from the Owner's dashboard. It sets `status = 'cancelled'` and `cancelled_at = now()`.
 - Availability reads treat a `pending` row whose `expires_at` has passed as free, so they stay correct between sweeps.
@@ -96,3 +97,4 @@ These rules need Venue settings or the current time, so the server checks them b
 ## Decided (30 Dec 2026)
 
 - **Venue PIN:** answering from a link needs the Venue's 6-digit PIN, once per phone, because the Player can see the link too. An admin sets it with `scripts/set-venue-pin.mjs`.
+- **Request limits:** 3 waiting per WhatsApp number, and 10 per internet connection because a number can be made up. The connection limit is higher because mobile networks put many people behind one address. A request's IP address is erased when it stops being pending.

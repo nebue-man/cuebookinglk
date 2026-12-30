@@ -31,15 +31,25 @@ export const newToken = () => randomBytes(16).toString("hex");
 /** Only this is stored, so nobody can rebuild a link from the database. */
 export const hashToken = (token: string) => createHash("sha256").update(token).digest();
 
+/** Why a request wasn't saved: the time is gone, or the person has too many waiting. */
+type NotSaved = "taken" | "number" | "connection";
+
+class LimitReached extends Error {
+  constructor(readonly limit: "number" | "connection") {
+    super(`Too many requests waiting from one ${limit}.`);
+  }
+}
+
 /**
- * Saves a request and its Hold. False if someone else just took the time.
- * `replaces` is the token of the Player's earlier request, which gives up its Hold.
+ * Saves a request and its Hold. Returns null, or why it couldn't.
+ * `ip` is the Player's address, if known. `replaces` is the token of the Player's earlier request, which gives up its Hold.
  */
 export async function saveRequest(
   request: CheckedRequest,
   token: string,
+  ip: string | null,
   replaces: string | null,
-): Promise<boolean> {
+): Promise<NotSaved | null> {
   const { tableId, startsAt, endsAt, playerName, playerWhatsapp } = request;
   try {
     await db().begin(async (tx) => {
@@ -48,19 +58,24 @@ export async function saveRequest(
           update table_claims set status = 'expired'
            where response_token_hash = ${hashToken(replaces)} and status = 'pending'`;
       }
+      const [{ limit }] = await tx<{ limit: LimitReached["limit"] | null }[]>`
+        select request_limit_reached(${playerWhatsapp}, ${ip}::inet) as "limit"`;
+      if (limit) throw new LimitReached(limit); // Undoes the change above too.
       await tx`select expire_stale_requests(${tableId}::uuid)`;
       await tx`
         insert into table_claims (table_id, during, status, player_name, player_whatsapp,
-          expires_at, response_token_hash)
+          expires_at, response_token_hash, player_ip)
         values (${tableId}, tstzrange(${startsAt}::timestamptz, ${endsAt}::timestamptz), 'pending',
           ${playerName}, ${playerWhatsapp},
-          least(now() + interval '30 minutes', ${startsAt}::timestamptz), ${hashToken(token)})`;
+          least(now() + interval '30 minutes', ${startsAt}::timestamptz), ${hashToken(token)},
+          ${ip}::inet)`;
     });
-    return true;
+    return null;
   } catch (error) {
+    if (error instanceof LimitReached) return error.limit;
     // The no_overlap rule, or a deadlock between two requests for the same time.
     if (error instanceof postgres.PostgresError && ["23P01", "40P01"].includes(error.code)) {
-      return false;
+      return "taken";
     }
     throw error;
   }

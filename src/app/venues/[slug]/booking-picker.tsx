@@ -70,6 +70,7 @@ export function BookingPicker({ date, minBookingSlots, tables, requestBooking }:
         setReplaces(result.token);
       } else {
         setErrors(result.errors);
+        if (result.errors.limit) setNotice({ tableId, text: result.errors.limit });
         if (result.errors.time) {
           setNotice({ tableId, text: result.errors.time });
           setSelection(null);

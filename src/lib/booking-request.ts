@@ -20,7 +20,13 @@ export type BookingRequestInput = {
   playerWhatsapp: string;
 };
 
-export type RequestErrors = { time?: string; playerName?: string; playerWhatsapp?: string };
+export type RequestErrors = {
+  time?: string;
+  playerName?: string;
+  playerWhatsapp?: string;
+  /** The Player has too many requests waiting. */
+  limit?: string;
+};
 
 /** A request that passed every check, tidied up and ready to save. */
 export type CheckedRequest = Omit<BookingRequestInput, "date">;
